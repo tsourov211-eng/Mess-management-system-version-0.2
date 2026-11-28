@@ -90,18 +90,21 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         return () => document.removeEventListener("mousedown", handleClickOutside);
     }, []);
 
-    // 💡 Close modal on Escape key press
+    // 💡 Close overlays & modals on Escape key press
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
             if (e.key === "Escape") {
                 setSelectedNotice(null);
+                setIsSidebarOpen(false);
+                setIsProfileOpen(false);
+                setIsNotifOpen(false);
             }
         };
-        if (selectedNotice) {
+        if (selectedNotice || isSidebarOpen || isProfileOpen || isNotifOpen) {
             window.addEventListener("keydown", handleKeyDown);
         }
         return () => window.removeEventListener("keydown", handleKeyDown);
-    }, [selectedNotice]);
+    }, [selectedNotice, isSidebarOpen, isProfileOpen, isNotifOpen]);
 
     const handleClearNotifications = async () => {
         setNotices([]);
@@ -304,19 +307,32 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     const displayName = session?.user?.name || "Member";
     const userInitial = displayName.charAt(0);
 
+    const isBottomDashboardActive = pathname === `/${basePath}`;
+    const isBottomExpensesActive =
+        pathname === "/bazaar" ||
+        pathname.startsWith("/admin/monthly-expense") ||
+        pathname.startsWith("/expenses");
+    const isBottomMembersActive = pathname.startsWith("/members-list");
+    const isBottomReportsActive =
+        pathname === "/reports" || pathname.endsWith("/reports");
+
     return (
-        <div className="min-h-screen bg-[url('/MobileDashboardBg.png')] bg-cover bg-center bg-no-repeat bg-fixed flex font-sans">
+        <div className="min-h-[100dvh] bg-[url('/MobileDashboardBg.png')] bg-cover bg-center bg-no-repeat bg-scroll md:bg-fixed flex font-sans">
             
             {/* ─── Mobile Sidebar Overlay ─── */}
             {isSidebarOpen && (
                 <div 
                     className="fixed inset-0 bg-black/40 z-40 lg:hidden backdrop-blur-sm"
                     onClick={() => setIsSidebarOpen(false)}
+                    aria-hidden="true"
                 ></div>
             )}
 
             {/* ─── Sidebar ─── */}
-            <aside className={`fixed inset-y-0 left-0 z-50 w-[270px] bg-white border-r border-gray-100 flex flex-col transform transition-transform duration-300 ease-in-out lg:translate-x-0 lg:sticky lg:top-0 lg:h-screen shrink-0 ${isSidebarOpen ? "translate-x-0" : "-translate-x-full"}`}>
+            <aside
+                aria-label="Sidebar navigation"
+                className={`fixed inset-y-0 left-0 z-50 w-[270px] bg-white border-r border-gray-100 flex flex-col transform transition-transform duration-300 ease-in-out lg:translate-x-0 lg:sticky lg:top-0 lg:h-screen shrink-0 pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] ${isSidebarOpen ? "translate-x-0" : "-translate-x-full"}`}
+            >
                 
                 {/* ─── Decorative Background ─── */}
                 <div className="absolute inset-0 bg-[url('/sidebar_bg.png')] bg-no-repeat bg-cover bg-center z-0 pointer-events-none"></div>
@@ -325,8 +341,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     <Link href={`/${basePath}`} className="flex flex-col items-center justify-center transition-transform hover:scale-105 cursor-pointer">
                         <Image src="/logo.png" alt="Amader Mess" width={160} height={160} className="w-32 h-auto object-contain drop-shadow-sm" priority />
                     </Link>
-                    <button className="lg:hidden absolute top-4 right-4 text-gray-500 hover:text-orange-600 cursor-pointer" onClick={() => setIsSidebarOpen(false)}>
-                        <IconX size={24} />
+                    <button
+                        type="button"
+                        aria-label="Close navigation menu"
+                        className="lg:hidden absolute top-3 right-3 w-11 h-11 flex items-center justify-center rounded-xl text-gray-500 hover:bg-orange-50 hover:text-orange-600 cursor-pointer transition-colors"
+                        onClick={() => setIsSidebarOpen(false)}
+                    >
+                        <IconX size={22} aria-hidden="true" />
                     </button>
                 </div>
 
@@ -355,8 +376,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                             <Link 
                                                 key={link.name} 
                                                 href={link.href}
+                                                aria-current={isActive ? "page" : undefined}
                                                 onClick={() => setIsSidebarOpen(false)}
-                                                className={`flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl transition-all font-bold text-[14px] cursor-pointer group ${
+                                                className={`min-h-[44px] flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl transition-all font-bold text-[14px] cursor-pointer group ${
                                                     isActive 
                                                         ? "bg-[#FF6B00] text-white shadow-md shadow-orange-500/25" 
                                                         : "text-slate-700 hover:bg-orange-50 hover:text-[#FF6B00]"
@@ -569,35 +591,46 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 </header>
 
                 {/* ─── Mobile App Header ─── */}
-                <header className="md:hidden flex items-center justify-between px-4 pt-4 pb-2 sticky top-0 z-30">
+                <header className="md:hidden flex items-center justify-between px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2.5 sticky top-0 z-30 bg-[#FFFBF5]/80 backdrop-blur-md border-b border-orange-100/50">
                     <button 
-                        className="w-10 h-10 bg-white/90 backdrop-blur-md rounded-2xl flex items-center justify-center text-gray-800 shadow-sm border border-gray-100/60 cursor-pointer"
+                        type="button"
+                        className="w-11 h-11 bg-white/95 backdrop-blur-md rounded-2xl flex items-center justify-center text-gray-800 shadow-sm border border-gray-100/80 cursor-pointer active:scale-95 transition-transform"
                         onClick={() => setIsSidebarOpen(true)}
-                        aria-label="Open sidebar"
+                        aria-label="Open navigation menu"
+                        aria-expanded={isSidebarOpen}
                     >
-                        <IconMenu2 stroke={2.5} size={20} />
+                        <IconMenu2 stroke={2.5} size={20} aria-hidden="true" />
                     </button>
                     
-                    <div className="flex items-center gap-2">
-                        <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-[#FF6B00] to-amber-500 flex items-center justify-center text-white shadow-sm shadow-orange-500/20 shrink-0">
-                            <IconToolsKitchen2 size={17} stroke={2.5} />
-                        </div>
+                    <Link href={`/${basePath}`} className="flex items-center gap-2 min-h-[44px]">
+                        <Image
+                            src="/logo.png"
+                            alt="OurMess Logo"
+                            width={38}
+                            height={38}
+                            className="w-9 h-9 object-contain shrink-0 drop-shadow-2xs"
+                            priority
+                        />
                         <div className="flex flex-col text-left">
                             <span className="text-base font-black text-gray-900 leading-tight">Good Food</span>
                             <span className="text-[11px] font-black text-[#FF6B00] leading-tight tracking-tight">Brighter Days</span>
                         </div>
-                    </div>
+                    </Link>
 
                     <div className="flex items-center gap-2">
                         {/* Mobile Notification Dropdown */}
                         <div className="relative notif-wrapper">
                             <button 
+                                type="button"
                                 onClick={() => { setIsNotifOpen(!isNotifOpen); setIsProfileOpen(false); }}
-                                className="relative w-10 h-10 bg-white/90 backdrop-blur-md rounded-full flex items-center justify-center text-gray-700 shadow-sm border border-gray-100/60 cursor-pointer"
+                                className="relative w-11 h-11 bg-white/95 backdrop-blur-md rounded-full flex items-center justify-center text-gray-700 shadow-sm border border-gray-100/80 cursor-pointer active:scale-95 transition-transform"
                                 aria-label="Notifications"
+                                aria-expanded={isNotifOpen}
                             >
-                                <IconBell stroke={2} size={20} />
-                                <span className="absolute top-2 right-2 w-2.5 h-2.5 bg-orange-500 rounded-full border-2 border-white shadow-2xs" />
+                                <IconBell stroke={2} size={20} aria-hidden="true" />
+                                {unreadCount > 0 && (
+                                    <span aria-hidden="true" className="absolute top-2.5 right-2.5 w-2.5 h-2.5 bg-orange-500 rounded-full border-2 border-white shadow-2xs" />
+                                )}
                             </button>
 
                             {isNotifOpen && (
@@ -660,15 +693,20 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                         
                         {/* Mobile Profile Dropdown */}
                         <div className="relative profile-wrapper">
-                            <div 
+                            <button
+                                type="button"
                                 onClick={() => { setIsProfileOpen(!isProfileOpen); setIsNotifOpen(false); }}
-                                className={`w-9 h-9 rounded-full ${basePath === 'manager' ? 'bg-gradient-to-tr from-orange-500 to-amber-500' : 'bg-[#7C3AED]'} flex items-center justify-center text-white font-bold text-sm shadow-sm shrink-0 cursor-pointer border-2 border-white/90 overflow-hidden relative`}
+                                aria-label="Account menu"
+                                aria-expanded={isProfileOpen}
+                                className="w-11 h-11 rounded-full flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
                             >
-                                {session?.user?.image ? (
-                                    <img src={session.user.image} alt="Profile" className="w-full h-full object-cover" />
-                                ) : userInitial}
-                                <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-500 rounded-full border-2 border-white" />
-                            </div>
+                                <span className={`w-9 h-9 rounded-full ${basePath === 'manager' ? 'bg-gradient-to-tr from-orange-500 to-amber-500' : 'bg-[#7C3AED]'} flex items-center justify-center text-white font-bold text-sm shadow-sm shrink-0 border-2 border-white/90 overflow-hidden relative`}>
+                                    {session?.user?.image ? (
+                                        <img src={session.user.image} alt="Profile" className="w-full h-full object-cover" />
+                                    ) : userInitial}
+                                    <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-500 rounded-full border-2 border-white" />
+                                </span>
+                            </button>
 
                             {isProfileOpen && (
                                 <div className="absolute right-0 top-12 mt-1 w-48 bg-white rounded-xl shadow-lg border border-gray-100 overflow-hidden z-50">
@@ -680,24 +718,25 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                         <Link 
                                             href={`/${basePath}/profile`} 
                                             onClick={() => setIsProfileOpen(false)}
-                                            className="flex items-center gap-2 px-3 py-2 text-xs font-bold text-gray-600 hover:bg-orange-50 hover:text-orange-600 rounded-lg cursor-pointer transition-colors"
+                                            className="min-h-[44px] flex items-center gap-2 px-3 py-2 text-xs font-bold text-gray-600 hover:bg-orange-50 hover:text-orange-600 rounded-lg cursor-pointer transition-colors"
                                         >
-                                            <IconUser size={16} stroke={2} /> My Profile
+                                            <IconUser size={16} stroke={2} aria-hidden="true" /> My Profile
                                         </Link>
                                         <Link 
-                                            href={`/${basePath}`} 
+                                            href="/settings" 
                                             onClick={() => setIsProfileOpen(false)}
-                                            className="flex items-center gap-2 px-3 py-2 text-xs font-bold text-gray-600 hover:bg-orange-50 hover:text-orange-600 rounded-lg cursor-pointer transition-colors"
+                                            className="min-h-[44px] flex items-center gap-2 px-3 py-2 text-xs font-bold text-gray-600 hover:bg-orange-50 hover:text-orange-600 rounded-lg cursor-pointer transition-colors"
                                         >
-                                            <IconSettings size={16} stroke={2} /> Settings
+                                            <IconSettings size={16} stroke={2} aria-hidden="true" /> Settings
                                         </Link>
                                     </div>
                                     <div className="p-1 border-t border-gray-50">
                                         <button 
+                                            type="button"
                                             onClick={() => signOut({ callbackUrl: "/" })}
-                                            className="w-full flex items-center gap-2 px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-50 rounded-lg cursor-pointer transition-colors cursor-pointer"
+                                            className="w-full min-h-[44px] flex items-center gap-2 px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-50 rounded-lg cursor-pointer transition-colors"
                                         >
-                                            <IconLogout size={16} stroke={2} /> Log Out
+                                            <IconLogout size={16} stroke={2} aria-hidden="true" /> Log Out
                                         </button>
                                     </div>
                                 </div>
@@ -707,7 +746,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 </header>
                 
                 {/* ─── Page Content ─── */}
-                <main className="flex-1 p-4 sm:p-6 pb-28 md:p-0 overflow-y-auto">
+                <main className="flex-1 p-4 sm:p-6 pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] md:p-0 overflow-y-auto">
                     <div className="w-full max-w-7xl mx-auto md:px-6 lg:px-8 md:py-8 md:pb-12">
                         {children}
                     </div>
@@ -716,8 +755,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
             {/* ─── Fixed Bottom Navigation (Mobile Only) ─── */}
             <nav 
+                aria-label="Mobile bottom navigation"
                 className="md:hidden fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-gray-100/90 shadow-[0_-8px_25px_rgba(0,0,0,0.08)] rounded-t-[28px] z-50"
-                style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
+                style={{
+                    paddingBottom: "max(0.5rem, env(safe-area-inset-bottom, 0px))",
+                    paddingLeft: "env(safe-area-inset-left, 0px)",
+                    paddingRight: "env(safe-area-inset-right, 0px)",
+                }}
             >
                 <div className={`grid ${isAdmin ? "grid-cols-5" : "grid-cols-4"} items-center justify-items-center h-16 px-2 relative`}>
                     
@@ -729,77 +773,42 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                 className="w-13 h-13 sm:w-14 sm:h-14 bg-gradient-to-tr from-[#FF6B00] to-amber-500 text-white rounded-full shadow-lg shadow-orange-500/40 flex items-center justify-center border-4 border-white hover:scale-105 active:scale-95 transition-all"
                                 aria-label="Add Member"
                             >
-                                <IconPlus stroke={3} size={26} />
+                                <IconPlus stroke={3} size={26} aria-hidden="true" />
                             </Link>
                         </div>
                     )}
 
-                    {/* 1. Dashboard */}
-                    <Link 
-                        href={`/${basePath}`} 
-                        className="flex flex-col items-center justify-center gap-0.5 w-full h-full"
-                    >
-                        <IconHome 
-                            stroke={pathname === `/${basePath}` ? 2.5 : 2} 
-                            className={pathname === `/${basePath}` ? "text-[#FF6B00]" : "text-gray-400"} 
-                            size={22} 
-                        />
-                        <span className={`text-[10px] font-bold ${pathname === `/${basePath}` ? "text-[#FF6B00]" : "text-gray-400"}`}>
-                            Dashboard
-                        </span>
-                        {pathname === `/${basePath}` && <span className="w-5 h-1 bg-[#FF6B00] rounded-full mt-0.5" />}
-                    </Link>
-
-                    {/* 2. Expenses */}
-                    <Link 
-                        href="/bazaar" 
-                        className="flex flex-col items-center justify-center gap-0.5 w-full h-full"
-                    >
-                        <IconReceipt 
-                            stroke={pathname.includes("/bazaar") || pathname.includes("/monthly-expense") ? 2.5 : 2} 
-                            className={pathname.includes("/bazaar") || pathname.includes("/monthly-expense") ? "text-[#FF6B00]" : "text-gray-400"} 
-                            size={22} 
-                        />
-                        <span className={`text-[10px] font-bold ${pathname.includes("/bazaar") || pathname.includes("/monthly-expense") ? "text-[#FF6B00]" : "text-gray-400"}`}>
-                            Expenses
-                        </span>
-                        {(pathname.includes("/bazaar") || pathname.includes("/monthly-expense")) && <span className="w-5 h-1 bg-[#FF6B00] rounded-full mt-0.5" />}
-                    </Link>
-
-                    {/* 3. Empty Center Space for FAB (Admin Only) */}
-                    {isAdmin && <div className="w-full h-full pointer-events-none" />}
-
-                    {/* 4. Members */}
-                    <Link 
-                        href="/members-list" 
-                        className="flex flex-col items-center justify-center gap-0.5 w-full h-full"
-                    >
-                        <IconUsers 
-                            stroke={pathname.includes("/members-list") ? 2.5 : 2} 
-                            className={pathname.includes("/members-list") ? "text-[#FF6B00]" : "text-gray-400"} 
-                            size={22} 
-                        />
-                        <span className={`text-[10px] font-bold ${pathname.includes("/members-list") ? "text-[#FF6B00]" : "text-gray-400"}`}>
-                            Members
-                        </span>
-                        {pathname.includes("/members-list") && <span className="w-5 h-1 bg-[#FF6B00] rounded-full mt-0.5" />}
-                    </Link>
-
-                    {/* 5. Reports */}
-                    <Link 
-                        href="/reports" 
-                        className="flex flex-col items-center justify-center gap-0.5 w-full h-full"
-                    >
-                        <IconChartBar 
-                            stroke={pathname.includes("/reports") ? 2.5 : 2} 
-                            className={pathname.includes("/reports") ? "text-[#FF6B00]" : "text-gray-400"} 
-                            size={22} 
-                        />
-                        <span className={`text-[10px] font-bold ${pathname.includes("/reports") ? "text-[#FF6B00]" : "text-gray-400"}`}>
-                            Reports
-                        </span>
-                        {pathname.includes("/reports") && <span className="w-5 h-1 bg-[#FF6B00] rounded-full mt-0.5" />}
-                    </Link>
+                    {[
+                        { href: `/${basePath}`, label: "Dashboard", icon: IconHome, active: isBottomDashboardActive, spacerAfter: false },
+                        { href: "/bazaar", label: "Expenses", icon: IconReceipt, active: isBottomExpensesActive, spacerAfter: isAdmin },
+                        { href: "/members-list", label: "Members", icon: IconUsers, active: isBottomMembersActive, spacerAfter: false },
+                        { href: "/reports", label: "Reports", icon: IconChartBar, active: isBottomReportsActive, spacerAfter: false },
+                    ].flatMap((item) => {
+                        const NavIcon = item.icon;
+                        const items = [
+                            <Link 
+                                key={item.label}
+                                href={item.href} 
+                                aria-current={item.active ? "page" : undefined}
+                                className="flex flex-col items-center justify-center gap-0.5 w-full min-h-[48px] active:scale-95 transition-transform"
+                            >
+                                <NavIcon 
+                                    stroke={item.active ? 2.5 : 2} 
+                                    className={item.active ? "text-[#FF6B00]" : "text-gray-400"} 
+                                    size={22} 
+                                    aria-hidden="true"
+                                />
+                                <span className={`text-[10px] font-bold ${item.active ? "text-[#FF6B00]" : "text-gray-500"}`}>
+                                    {item.label}
+                                </span>
+                                {item.active && <span className="w-5 h-1 bg-[#FF6B00] rounded-full mt-0.5" />}
+                            </Link>,
+                        ];
+                        if (item.spacerAfter) {
+                            items.push(<div key="fab-spacer" className="w-full h-full pointer-events-none" />);
+                        }
+                        return items;
+                    })}
 
                 </div>
             </nav>

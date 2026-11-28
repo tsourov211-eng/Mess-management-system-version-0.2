@@ -32,6 +32,49 @@ input::-webkit-credentials-auto-fill-button {
   display: none !important;
 }
 
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    overscroll-behavior-y: contain;
+    scroll-padding-top: calc(4.25rem + env(safe-area-inset-top, 0px));
+  }
+
+  @media (max-width: 767px) {
+    html {
+      scroll-padding-bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px));
+    }
+  }
+
+  body {
+    -webkit-tap-highlight-color: transparent;
+    overflow-wrap: break-word;
+  }
+
+  :where(a, code) {
+    overflow-wrap: anywhere;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p,
+  li {
+    text-wrap: pretty;
+  }
+
+  @media (display-mode: standalone) {
+    header,
+    nav {
+      -webkit-user-select: none;
+      user-select: none;
+    }
+  }
+}
+
 /* Custom utility to hide scrollbar while keeping functionality */
 @layer utilities {
   .scrollbar-hide {
@@ -40,6 +83,30 @@ input::-webkit-credentials-auto-fill-button {
   }
   .scrollbar-hide::-webkit-scrollbar {
     display: none; /* Chrome, Safari and Opera */
+  }
+
+  .safe-area-top {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+  .safe-area-bottom {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .safe-area-x {
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+  }
+  .safe-area-y {
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  .icon-hit-target {
+    position: relative;
+  }
+  .icon-hit-target::after {
+    content: "";
+    position: absolute;
+    inset: -10px;
   }
 }
 

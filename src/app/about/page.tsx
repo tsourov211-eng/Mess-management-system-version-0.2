@@ -1,84 +1,18 @@
-"use client";
-
-import { useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { 
-    IconLogin, 
-    IconUserPlus, 
     IconToolsKitchen2, 
-    IconMenu2,
-    IconX,
     IconTarget,
     IconBulb,
-    IconUsers,
     IconCode,
     IconHeartHandshake,
     IconRocket
 } from "@tabler/icons-react";
+import { PublicPageHeader } from "@/components/PublicPageHeader";
 
 export default function AboutPage() {
-    const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-
     return (
-        <div className="min-h-screen font-sans bg-white overflow-hidden flex flex-col">
-            
-            {/* ─── Sticky & Transparent Navbar ─── */}
-            <nav className="fixed top-0 left-0 w-full z-50 bg-white/80 backdrop-blur-md border-b border-gray-100 shadow-sm transition-all duration-300">
-                <div className="max-w-7xl mx-auto px-6 py-3 flex items-center justify-between">
-                    <Link href="/" className="flex items-center transition-transform hover:scale-105">
-                        <Image 
-                            src="/logo.png" 
-                            alt="Amader Mess Logo" 
-                            width={120} 
-                            height={120} 
-                            className="h-14 w-auto object-contain drop-shadow-sm" 
-                            priority
-                        />
-                    </Link>
-
-                    <div className="hidden md:flex items-center gap-8">
-                        <Link href="/" className="text-gray-700 hover:text-[#FF6B00] font-bold text-base transition-colors pb-1">Home</Link>
-                        <Link href="/about" className="text-[#FF6B00] font-bold text-base border-b-2 border-[#FF6B00] pb-1">About Us</Link>
-                        <Link href="/#features" className="text-gray-700 hover:text-[#FF6B00] font-bold text-base transition-colors pb-1">Features</Link>
-                        <Link href="/#contact" className="text-gray-700 hover:text-[#FF6B00] font-bold text-base transition-colors pb-1">Contact</Link>
-                    </div>
-
-                    <div className="hidden sm:flex items-center gap-4">
-                        <Link href="/login" className="flex items-center gap-2 bg-[#FF6B00] hover:bg-orange-600 text-white px-6 py-2.5 rounded-full font-bold text-sm shadow-md shadow-orange-500/20 transition-all">
-                            <IconLogin size={18} stroke={2.5} /> Login
-                        </Link>
-                        <Link href="/register" className="flex items-center gap-2 bg-white text-[#FF6B00] border border-[#FF6B00] hover:bg-orange-50 px-6 py-2.5 rounded-full font-bold text-sm transition-all">
-                            <IconUserPlus size={18} stroke={2.5} /> Create Account
-                        </Link>
-                    </div>
-
-                    <button 
-                        onClick={() => setIsMobileMenuOpen(true)}
-                        className="sm:hidden p-2 text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
-                    >
-                        <IconMenu2 size={28} />
-                    </button>
-                </div>
-            </nav>
-
-            {/* ─── Mobile Menu Overlay ─── */}
-            {isMobileMenuOpen && (
-                <div className="fixed inset-0 z-[100] bg-white flex flex-col sm:hidden animate-in fade-in zoom-in-95 duration-200">
-                    <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
-                        <Image src="/logo.png" alt="Amader Mess Logo" width={100} height={100} className="h-10 w-auto object-contain" />
-                        <button onClick={() => setIsMobileMenuOpen(false)} className="p-2 text-gray-500 hover:bg-red-50 hover:text-red-500 rounded-lg transition-colors">
-                            <IconX size={28} />
-                        </button>
-                    </div>
-                    <div className="flex flex-col flex-1 px-6 pt-8 gap-6">
-                        <Link href="/" onClick={() => setIsMobileMenuOpen(false)} className="text-gray-800 font-bold text-xl">Home</Link>
-                        <Link href="/about" onClick={() => setIsMobileMenuOpen(false)} className="text-[#FF6B00] font-extrabold text-xl">About Us</Link>
-                        <Link href="/#features" onClick={() => setIsMobileMenuOpen(false)} className="text-gray-800 font-bold text-xl">Features</Link>
-                        <Link href="/#contact" onClick={() => setIsMobileMenuOpen(false)} className="text-gray-800 font-bold text-xl">Contact</Link>
-                    </div>
-                </div>
-            )}
+        <div className="min-h-[100dvh] font-sans bg-white overflow-x-clip flex flex-col">
+            <PublicPageHeader activePage="about" />
 
             {/* ─── Main Content ─── */}
             <main className="flex-1 pt-28 pb-20">
