@@ -58,6 +58,7 @@ model User {
   defaultBreakfast Float @default(0.5)
   defaultLunch     Float @default(1.0)
   defaultDinner    Float @default(1.0)
+  customSeatRent   Float?
 
   clearedNotices   String[] @db.ObjectId
   createdAt        DateTime? @default(now())
@@ -67,12 +68,13 @@ model User {
   sessions      Session[]
 
   // Relationships
-  meals         MealLog[]
-  deposits      Deposit[]
-  expenses      Expense[]
-  bazaarDates   BazaarSchedule[]
-  guestMeals    GuestMealRequest[]
-  notices       Notice[]
+  meals           MealLog[]
+  deposits        Deposit[]
+  expenses        Expense[]
+  bazaarDates     BazaarSchedule[]
+  guestMeals      GuestMealRequest[]
+  notices         Notice[]
+  memberSeatRents MemberSeatRent[]
 }
 
 // 2. Table for saving daily meals
@@ -187,4 +189,20 @@ model MonthlyExpense {
   mealCharge     Float    @default(0)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
+}
+
+// 9. Per-member custom monthly seat rent overrides
+model MemberSeatRent {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  month     String
+  userId    String   @db.ObjectId
+  amount    Float    @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([month, userId])
+  @@index([month])
+  @@index([userId])
 }

@@ -413,12 +413,26 @@ export default function AdminDashboardPage() {
     };
 
     const handleEditClick = (user: any) => {
-        setEditingUser(user);
+        setEditingUser({
+            ...user,
+            customSeatRentInput:
+                user.customSeatRent !== null && user.customSeatRent !== undefined
+                    ? String(user.customSeatRent)
+                    : "",
+        });
         setIsEditModalOpen(true);
     };
 
     const handleUpdateUser = async (e: React.FormEvent) => {
         e.preventDefault();
+        const trimmedRent = (editingUser.customSeatRentInput ?? "").trim();
+        if (trimmedRent !== "") {
+            const parsedRent = Number(trimmedRent);
+            if (!Number.isFinite(parsedRent) || parsedRent < 0 || parsedRent > 1000000) {
+                showToast("❌ Seat rent must be between 0 and 1,000,000.", "error");
+                return;
+            }
+        }
         try {
             const res = await fetch("/api/admin/users", {
                 method: "PATCH",
@@ -427,7 +441,8 @@ export default function AdminDashboardPage() {
                     userId: editingUser.id,
                     name: editingUser.name,
                     phone: editingUser.phone,
-                    newRole: editingUser.role
+                    newRole: editingUser.role,
+                    customSeatRent: trimmedRent === "" ? null : Number(trimmedRent),
                 })
             });
 
@@ -1293,20 +1308,27 @@ export default function AdminDashboardPage() {
                                                         <span className="text-slate-400 font-medium italic text-[11px]">No phone</span>
                                                     )}
                                                 </span>
-                                                {user.role === 'suspended' ? (
-                                                    <span className="flex items-center gap-1.5 text-rose-800 font-extrabold text-[11px] bg-rose-50 border border-rose-200/90 px-2.5 py-0.5 rounded-full shadow-2xs">
-                                                        <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0"></span>
-                                                        Suspended
-                                                    </span>
-                                                ) : (
-                                                    <span className="flex items-center gap-1.5 text-emerald-800 font-extrabold text-[11px] bg-emerald-50 border border-emerald-200/90 px-2.5 py-0.5 rounded-full shadow-2xs">
-                                                        <span className="relative flex h-2 w-2">
-                                                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                                                            <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                                                <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                                                    {user.isCustomSeatRent && (
+                                                        <span className="text-[10px] font-black text-orange-700 bg-orange-50 border border-orange-200 px-2 py-0.5 rounded-full">
+                                                            Rent ৳{Number(user.seatRent || 0).toLocaleString()}
                                                         </span>
-                                                        Active
-                                                    </span>
-                                                )}
+                                                    )}
+                                                    {user.role === 'suspended' ? (
+                                                        <span className="flex items-center gap-1.5 text-rose-800 font-extrabold text-[11px] bg-rose-50 border border-rose-200/90 px-2.5 py-0.5 rounded-full shadow-2xs">
+                                                            <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0"></span>
+                                                            Suspended
+                                                        </span>
+                                                    ) : (
+                                                        <span className="flex items-center gap-1.5 text-emerald-800 font-extrabold text-[11px] bg-emerald-50 border border-emerald-200/90 px-2.5 py-0.5 rounded-full shadow-2xs">
+                                                            <span className="relative flex h-2 w-2">
+                                                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                                                                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                                                            </span>
+                                                            Active
+                                                        </span>
+                                                    )}
+                                                </div>
                                             </div>
                                         </div>
 
@@ -2117,17 +2139,58 @@ export default function AdminDashboardPage() {
                             </div>
                             
                             <div>
-                                <label className="block text-sm font-bold text-gray-700 mb-1.5">Role</label>
+                                <label htmlFor="admin-edit-user-role" className="block text-sm font-bold text-gray-700 mb-1.5">Role</label>
                                 <select 
+                                    id="admin-edit-user-role"
+                                    name="role"
                                     value={editingUser.role} 
                                     onChange={(e) => setEditingUser({...editingUser, role: e.target.value})}
-                                    className="w-full px-4 py-2.5 rounded-xl border border-gray-200 bg-gray-50 focus:bg-white focus:ring-2 focus:ring-orange-500/50 outline-none transition-all font-medium text-gray-900 text-sm cursor-pointer"
+                                    className="w-full px-4 py-2.5 rounded-xl border border-gray-200 bg-gray-50 focus:bg-white focus:ring-2 focus:ring-orange-500/50 outline-none transition-all font-medium text-gray-900 text-base sm:text-sm cursor-pointer"
                                 >
                                     <option value="member">Member</option>
                                     <option value="manager">Manager</option>
                                     <option value="admin">Admin</option>
                                     {editingUser.role === 'suspended' && <option value="suspended">Suspended</option>}
                                 </select>
+                            </div>
+
+                            <div>
+                                <div className="flex items-center justify-between mb-1">
+                                    <label htmlFor="admin-edit-seat-rent" className="block text-sm font-bold text-gray-700">
+                                        Custom Seat Rent (৳)
+                                    </label>
+                                    {(editingUser.customSeatRentInput ?? "").trim() !== "" && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setEditingUser({ ...editingUser, customSeatRentInput: "" })}
+                                            className="text-xs font-bold text-orange-600 hover:underline cursor-pointer"
+                                        >
+                                            Use Mess Default
+                                        </button>
+                                    )}
+                                </div>
+                                <p id="admin-edit-seat-rent-hint" className="text-[11px] text-gray-500 font-medium mb-1.5">
+                                    Optional. Leave blank to follow the monthly Mess Seat Rent.
+                                </p>
+                                <div className="relative">
+                                    <input
+                                        id="admin-edit-seat-rent"
+                                        name="customSeatRent"
+                                        type="number"
+                                        inputMode="decimal"
+                                        min="0"
+                                        max="1000000"
+                                        step="any"
+                                        aria-describedby="admin-edit-seat-rent-hint"
+                                        value={editingUser.customSeatRentInput ?? ""}
+                                        onChange={(e) => setEditingUser({ ...editingUser, customSeatRentInput: e.target.value })}
+                                        className="w-full pl-4 pr-9 py-2.5 rounded-xl border border-gray-200 bg-gray-50 focus:bg-white focus:ring-2 focus:ring-orange-500/50 outline-none transition-all font-medium text-gray-900 text-base sm:text-sm"
+                                        placeholder="Mess Default (e.g. 3500)"
+                                    />
+                                    <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-400 pointer-events-none">
+                                        ৳
+                                    </span>
+                                </div>
                             </div>
 
                             <div className="pt-2 flex items-center justify-end gap-3">

@@ -6,11 +6,13 @@ import bcrypt from "bcryptjs";
 import { 
   calculateMealRate, 
   calculateFixedCostPerMember, 
+  calculateMemberOverheadBreakdown,
   calculateMemberSummary, 
   formatMonthKey,
   getMonthDateRange,
   getDhakaTodayStartAndEnd,
   calculateFunds,
+  syncUserCurrentMonthSeatRent,
   round1,
   round2
 } from "@/lib/calculations";
@@ -42,12 +44,13 @@ export async function GET(req: Request) {
     const { todayStart, todayEnd } = getDhakaTodayStartAndEnd();
     const todayDateFilter = { gte: todayStart, lt: todayEnd };
 
-    // Parallelize all 10 independent database queries for maximum performance
+    // Parallelize all 11 independent database queries for maximum performance
     const [
       expenseAggThisMonth,
       expenseAggAllTime,
       monthMeals,
       monthlyExpenseConfig,
+      memberSeatRents,
       depositAggThisMonth,
       depositAggAllTime,
       mealDepositAggAllTime,
@@ -73,6 +76,11 @@ export async function GET(req: Request) {
       // 4. Monthly fixed overhead config
       prisma.monthlyExpense.findFirst({
         where: { month: { in: allMonthKeys } },
+      }),
+      // 4.5 Per-member monthly seat rent overrides
+      prisma.memberSeatRent.findMany({
+        where: { month: { in: allMonthKeys } },
+        select: { userId: true, amount: true },
       }),
       // 5. Total approved deposits this month
       prisma.deposit.aggregate({
@@ -138,8 +146,9 @@ export async function GET(req: Request) {
     // Live meal rate
     const liveMealRate = calculateMealRate(totalFoodCostThisMonth, totalMessMealsThisMonth);
 
-    // Fixed overhead per member
+    // Fixed overhead per member (mess default)
     const fixedCostPerMember = calculateFixedCostPerMember(monthlyExpenseConfig);
+    const seatRentOverrideMap = new Map(memberSeatRents.map((r) => [r.userId, r.amount]));
 
     // Segregated Funds calculation (eliminates null-category double-counting)
     const funds = calculateFunds({
@@ -166,6 +175,14 @@ export async function GET(req: Request) {
         0
       );
 
+      const monthSeatRentOverride = seatRentOverrideMap.has(u.id) ? seatRentOverrideMap.get(u.id)! : null;
+      const overhead = calculateMemberOverheadBreakdown({
+        role: u.role,
+        monthlyExpenseConfig,
+        memberCustomSeatRent: u.customSeatRent ?? null,
+        memberMonthSeatRent: monthSeatRentOverride,
+      });
+
       const summary = calculateMemberSummary({
         userId: u.id,
         name: u.name || "Unnamed",
@@ -173,7 +190,7 @@ export async function GET(req: Request) {
         totalDeposit: userDeposit,
         totalMeals: userMeals,
         mealRate: liveMealRate,
-        fixedCost: fixedCostPerMember,
+        fixedCost: overhead.totalFixedCost,
       });
 
       return {
@@ -183,6 +200,11 @@ export async function GET(req: Request) {
         phone: u.phone || "N/A",
         image: u.image,
         role: u.role,
+        customSeatRent: u.customSeatRent ?? null,
+        monthSeatRentOverride,
+        seatRent: overhead.seatRent,
+        isCustomSeatRent: overhead.isCustomSeatRent,
+        seatRentSource: overhead.seatRentSource,
         deposit: summary.totalDeposit,
         totalMeals: summary.totalMeals,
         mealCost: summary.mealCost,
@@ -259,17 +281,24 @@ export async function PATCH(req: Request) {
       );
     }
 
-    const { userId, newRole, name, phone } = parsed.data;
+    const { userId, newRole, name, phone, customSeatRent } = parsed.data;
 
     const dataToUpdate: any = {};
     if (newRole) dataToUpdate.role = newRole;
     if (name) dataToUpdate.name = sanitizeInput(name);
     if (phone !== undefined) dataToUpdate.phone = phone ? sanitizeInput(phone) : null;
+    if (customSeatRent !== undefined) {
+      dataToUpdate.customSeatRent = customSeatRent === null ? null : round2(Math.max(0, customSeatRent));
+    }
 
     const updatedUser = await prisma.user.update({
       where: { id: userId },
       data: dataToUpdate,
     });
+
+    if (customSeatRent !== undefined) {
+      await syncUserCurrentMonthSeatRent(prisma, userId, dataToUpdate.customSeatRent);
+    }
 
     return NextResponse.json(
       { success: true, message: "User updated successfully", user: updatedUser },
@@ -304,7 +333,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const { name, email, phone, role, password } = parsed.data;
+    const { name, email, phone, role, password, customSeatRent } = parsed.data;
 
     const existing = await prisma.user.findUnique({
       where: { email },
@@ -319,6 +348,10 @@ export async function POST(req: Request) {
 
     // Hash password with cost factor 12
     const hashedPassword = await hashPassword(password);
+    const normalizedSeatRent =
+      customSeatRent === undefined || customSeatRent === null
+        ? null
+        : round2(Math.max(0, customSeatRent));
 
     const newUser = await prisma.user.create({
       data: {
@@ -327,11 +360,16 @@ export async function POST(req: Request) {
         phone: phone ? sanitizeInput(phone) : "",
         password: hashedPassword,
         role: role || "member",
+        customSeatRent: normalizedSeatRent,
         defaultBreakfast: 0.5,
         defaultLunch: 1.0,
         defaultDinner: 1.0,
       },
     });
+
+    if (normalizedSeatRent !== null) {
+      await syncUserCurrentMonthSeatRent(prisma, newUser.id, normalizedSeatRent);
+    }
 
     return NextResponse.json(
       { success: true, message: "Member created successfully!", user: newUser },
@@ -385,6 +423,7 @@ export async function DELETE(req: Request) {
       prisma.deposit.deleteMany({ where: { userId } }),
       prisma.expense.deleteMany({ where: { userId } }),
       prisma.bazaarSchedule.deleteMany({ where: { userId } }),
+      prisma.memberSeatRent.deleteMany({ where: { userId } }),
       prisma.user.delete({ where: { id: userId } }),
     ]);
 

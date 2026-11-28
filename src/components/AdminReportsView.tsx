@@ -143,6 +143,7 @@ export default function AdminReportsView() {
                 "Total Meals": m.stats.totalMeals,
                 "Meal Rate (Tk)": data.stats.liveMealRate.toFixed(2),
                 "Meal Cost (Tk)": m.stats.mealCost,
+                "Seat Rent (Tk)": m.stats.seatRent ?? 0,
                 "Fixed Overhead (Tk)": m.stats.fixedCost,
                 "Bazaar Spent (Tk)": m.stats.totalBazaar,
                 "Total Cost (Tk)": m.stats.totalCost,
@@ -153,6 +154,7 @@ export default function AdminReportsView() {
             // Totals Row
             const totalMealsAll = (data.memberReports || []).reduce((acc: number, m: any) => acc + m.stats.totalMeals, 0);
             const totalMealCostAll = (data.memberReports || []).reduce((acc: number, m: any) => acc + m.stats.mealCost, 0);
+            const totalSeatRentAll = (data.memberReports || []).reduce((acc: number, m: any) => acc + (m.stats.seatRent ?? 0), 0);
             const totalFixedCostAll = (data.memberReports || []).reduce((acc: number, m: any) => acc + m.stats.fixedCost, 0);
             const totalBazaarAll = (data.memberReports || []).reduce((acc: number, m: any) => acc + m.stats.totalBazaar, 0);
             const totalCostAll = (data.memberReports || []).reduce((acc: number, m: any) => acc + m.stats.totalCost, 0);
@@ -168,6 +170,7 @@ export default function AdminReportsView() {
                 "Total Meals": totalMealsAll,
                 "Meal Rate (Tk)": data.stats.liveMealRate.toFixed(2),
                 "Meal Cost (Tk)": Math.round(totalMealCostAll * 100) / 100,
+                "Seat Rent (Tk)": Math.round(totalSeatRentAll * 100) / 100,
                 "Fixed Overhead (Tk)": Math.round(totalFixedCostAll * 100) / 100,
                 "Bazaar Spent (Tk)": Math.round(totalBazaarAll * 100) / 100,
                 "Total Cost (Tk)": Math.round(totalCostAll * 100) / 100,
@@ -355,7 +358,7 @@ export default function AdminReportsView() {
             // Executive Key Metrics Box
             autoTable(doc, {
                 startY: 33,
-                head: [["Total Members", "Total Mess Bazaar", "Total Meals", "Live Meal Rate", "Overhead / Member", "Total Deposits", "Mess Cash Balance"]],
+                head: [["Total Members", "Total Mess Bazaar", "Total Meals", "Live Meal Rate", "Default Overhead", "Total Deposits", "Mess Cash Balance"]],
                 body: [[
                     `${data.stats.totalMembers}`,
                     `Tk ${data.stats.totalBazaarCost.toLocaleString()}`,
@@ -378,11 +381,12 @@ export default function AdminReportsView() {
             doc.setTextColor(30, 41, 59);
             doc.text("All Members Financial Summary Overview:", 14, lastY1 + 9);
 
-            const summaryColumns = ["#", "Member Name", "Phone", "Meals", "Meal Cost", "Fixed Cost", "Bazaar", "Deposits", "Net Balance"];
+            const summaryColumns = ["#", "Member Name", "Phone", "Meals", "Meal Cost", "Seat Rent", "Fixed Cost", "Bazaar", "Deposits", "Net Balance"];
             const summaryRows: any[] = [];
             
             let sumMeals = 0;
             let sumMealCost = 0;
+            let sumSeatRent = 0;
             let sumFixedCost = 0;
             let sumBazaar = 0;
             let sumDeposits = 0;
@@ -391,6 +395,7 @@ export default function AdminReportsView() {
             (data.memberReports || []).forEach((m: any, idx: number) => {
                 sumMeals += m.stats.totalMeals;
                 sumMealCost += m.stats.mealCost;
+                sumSeatRent += m.stats.seatRent ?? 0;
                 sumFixedCost += m.stats.fixedCost;
                 sumBazaar += m.stats.totalBazaar;
                 sumDeposits += m.stats.totalDeposit;
@@ -402,6 +407,7 @@ export default function AdminReportsView() {
                     m.phone || "-",
                     m.stats.totalMeals,
                     `Tk ${m.stats.mealCost.toFixed(2)}`,
+                    `Tk ${Number(m.stats.seatRent ?? 0).toFixed(0)}${m.stats.isCustomSeatRent ? " *" : ""}`,
                     `Tk ${m.stats.fixedCost.toFixed(2)}`,
                     m.stats.totalBazaar > 0 ? `Tk ${m.stats.totalBazaar.toLocaleString()}` : "-",
                     `Tk ${m.stats.totalDeposit.toLocaleString()}`,
@@ -416,6 +422,7 @@ export default function AdminReportsView() {
                 "-",
                 sumMeals,
                 `Tk ${sumMealCost.toFixed(2)}`,
+                `Tk ${sumSeatRent.toFixed(0)}`,
                 `Tk ${sumFixedCost.toFixed(2)}`,
                 `Tk ${sumBazaar.toLocaleString()}`,
                 `Tk ${sumDeposits.toLocaleString()}`,
@@ -459,12 +466,13 @@ export default function AdminReportsView() {
                 // Member Financial Snapshot Box
                 autoTable(doc, {
                     startY: 28,
-                    head: [["Deposits Collected", "Total Meals", "Meal Rate", "Meal Cost", "Fixed Cost", "Bazaar Spent", "Final Net Balance"]],
+                    head: [["Deposits Collected", "Total Meals", "Meal Rate", "Meal Cost", "Seat Rent", "Fixed Cost", "Bazaar Spent", "Final Net Balance"]],
                     body: [[
                         `Tk ${m.stats.totalDeposit.toLocaleString()}`,
                         `${m.stats.totalMeals}`,
                         `Tk ${data.stats.liveMealRate.toFixed(2)}`,
                         `Tk ${m.stats.mealCost.toFixed(2)}`,
+                        `Tk ${Number(m.stats.seatRent ?? 0).toFixed(0)}${m.stats.isCustomSeatRent ? " (Custom)" : ""}`,
                         `Tk ${m.stats.fixedCost.toFixed(2)}`,
                         `Tk ${m.stats.totalBazaar.toLocaleString()}`,
                         `${m.stats.isPositive ? "+" : "-"} Tk ${Math.abs(m.stats.currentBalance).toFixed(2)}`
@@ -1027,6 +1035,12 @@ export default function AdminReportsView() {
                                                             <span className="block text-xs font-black text-rose-500 mt-0.5">
                                                                 ৳ {Number(member.fixedCost ?? stats.fixedCostPerMember ?? 0).toFixed(2)}
                                                             </span>
+                                                            {member.seatRent !== undefined && (
+                                                                <span className="block text-[10px] font-semibold text-slate-500 mt-0.5">
+                                                                    Seat Rent: ৳{Number(member.seatRent || 0).toLocaleString()}
+                                                                    {member.isCustomSeatRent ? " (Custom)" : ""}
+                                                                </span>
+                                                            )}
                                                         </div>
 
                                                         {/* 5. Total Deposits Given */}
@@ -1341,7 +1355,9 @@ export default function AdminReportsView() {
                                                     <span className="font-extrabold text-gray-900 text-sm block">{member.name}</span>
                                                     {member.mealCost !== undefined && (
                                                         <span className="text-[11px] text-gray-400 font-medium block">
-                                                            Food: ৳{member.mealCost} {member.fixedCost ? `• Fixed: ৳${member.fixedCost}` : ''}
+                                                            Food: ৳{member.mealCost}
+                                                            {member.fixedCost ? ` • Fixed: ৳${member.fixedCost}` : ""}
+                                                            {member.isCustomSeatRent ? ` (Custom Rent: ৳${Number(member.seatRent || 0).toLocaleString()})` : ""}
                                                         </span>
                                                     )}
                                                 </div>

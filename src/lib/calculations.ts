@@ -30,6 +30,20 @@ export interface MonthlyExpenseConfig {
   mealCharge?: number;
 }
 
+export type SeatRentSource = "month_override" | "member_default" | "mess_default" | "none";
+
+export interface MemberOverheadBreakdown {
+  seatRent: number;
+  electricityGas: number;
+  internet: number;
+  maid: number;
+  additional: number;
+  mealCharge: number;
+  totalFixedCost: number;
+  isCustomSeatRent: boolean;
+  seatRentSource: SeatRentSource;
+}
+
 export interface MemberFinancialSummary {
   userId: string;
   name: string;
@@ -193,6 +207,144 @@ export function calculateFixedCostPerMember(config?: MonthlyExpenseConfig | null
 }
 
 /**
+ * Resolves a member's effective seat rent for a month.
+ * Priority:
+ * 1. Explicit per-month override (`memberMonthSeatRent`), including 0
+ * 2. Member's standing `customSeatRent` when `monthlyExpenseConfig` exists for the month
+ * 3. Global `monthlyExpenseConfig.seatRent`
+ * 4. 0 when neither month config nor member override exists
+ */
+export function resolveMemberSeatRent(params: {
+  monthlyExpenseConfig?: MonthlyExpenseConfig | null;
+  memberCustomSeatRent?: number | null;
+  memberMonthSeatRent?: number | null;
+}): { seatRent: number; isCustom: boolean; source: SeatRentSource } {
+  const { monthlyExpenseConfig, memberCustomSeatRent, memberMonthSeatRent } = params;
+  const messSeatRent = round2(Math.max(0, Number(monthlyExpenseConfig?.seatRent) || 0));
+
+  if (memberMonthSeatRent !== undefined && memberMonthSeatRent !== null) {
+    const amount = round2(Math.max(0, Number(memberMonthSeatRent) || 0));
+    return {
+      seatRent: amount,
+      isCustom: !monthlyExpenseConfig || amount !== messSeatRent,
+      source: "month_override",
+    };
+  }
+
+  if (monthlyExpenseConfig) {
+    if (memberCustomSeatRent !== undefined && memberCustomSeatRent !== null) {
+      const amount = round2(Math.max(0, Number(memberCustomSeatRent) || 0));
+      return {
+        seatRent: amount,
+        isCustom: amount !== messSeatRent,
+        source: "member_default",
+      };
+    }
+
+    return {
+      seatRent: messSeatRent,
+      isCustom: false,
+      source: "mess_default",
+    };
+  }
+
+  return {
+    seatRent: 0,
+    isCustom: false,
+    source: "none",
+  };
+}
+
+/**
+ * Computes a member's complete fixed overhead breakdown (custom seat rent + shared mess bills).
+ * Pending members are never charged overheads.
+ */
+export function calculateMemberOverheadBreakdown(params: {
+  role?: string | null;
+  monthlyExpenseConfig?: MonthlyExpenseConfig | null;
+  memberCustomSeatRent?: number | null;
+  memberMonthSeatRent?: number | null;
+}): MemberOverheadBreakdown {
+  const { role, monthlyExpenseConfig, memberCustomSeatRent, memberMonthSeatRent } = params;
+
+  if (role === "pending") {
+    return {
+      seatRent: 0,
+      electricityGas: 0,
+      internet: 0,
+      maid: 0,
+      additional: 0,
+      mealCharge: 0,
+      totalFixedCost: 0,
+      isCustomSeatRent: false,
+      seatRentSource: "none",
+    };
+  }
+
+  const resolvedSeat = resolveMemberSeatRent({
+    monthlyExpenseConfig,
+    memberCustomSeatRent,
+    memberMonthSeatRent,
+  });
+
+  const electricityGas = round2(Number(monthlyExpenseConfig?.electricityGas) || 0);
+  const internet = round2(Number(monthlyExpenseConfig?.internet) || 0);
+  const maid = round2(Number(monthlyExpenseConfig?.maid) || 0);
+  const additional = round2(Number(monthlyExpenseConfig?.additional) || 0);
+  const mealCharge = round2(Number(monthlyExpenseConfig?.mealCharge) || 0);
+
+  const totalFixedCost = round2(
+    resolvedSeat.seatRent + electricityGas + internet + maid + additional + mealCharge
+  );
+
+  return {
+    seatRent: resolvedSeat.seatRent,
+    electricityGas,
+    internet,
+    maid,
+    additional,
+    mealCharge,
+    totalFixedCost,
+    isCustomSeatRent: resolvedSeat.isCustom,
+    seatRentSource: resolvedSeat.source,
+  };
+}
+
+/**
+ * Synchronizes a user's standing custom seat rent with the current Dhaka month's MemberSeatRent override.
+ */
+export async function syncUserCurrentMonthSeatRent(
+  prismaClient: any,
+  userId: string,
+  customSeatRent: number | null
+) {
+  const { dhaka } = getDhakaTodayStartAndEnd();
+  const currentMonthKey = formatMonthKey(dhaka.year, dhaka.month);
+
+  if (customSeatRent === null) {
+    await prismaClient.memberSeatRent.deleteMany({
+      where: { userId, month: currentMonthKey },
+    });
+  } else {
+    const cleanAmount = round2(Math.max(0, customSeatRent));
+    await prismaClient.memberSeatRent.upsert({
+      where: {
+        month_userId: {
+          month: currentMonthKey,
+          userId,
+        },
+      },
+      update: { amount: cleanAmount },
+      create: {
+        month: currentMonthKey,
+        userId,
+        amount: cleanAmount,
+      },
+    });
+  }
+}
+
+/**
  * Computes strictly segregated and balanced mess funds:
  * - Meal Fund = Approved Meal Deposits - Approved Food Expenses
  * - Mess Fund = Approved Overhead Deposits (Total Approved Deposits - Meal Deposits)
@@ -276,6 +428,28 @@ export function calculateMemberSummary(params: {
     isPositive,
     balanceFormatted: `${prefix} Tk ${absAmount}`,
   };
+}
+
+/**
+ * Extracts all month key variants for a formatted month string like "November 2026" or "2026-11".
+ */
+export function parseMonthStringKeys(monthStr: string): string[] {
+  const trimmed = monthStr.trim();
+  const parts = trimmed.split(/\s+/);
+  if (parts.length === 2) {
+    const monthIndex = MONTH_NAMES.findIndex(
+      (m) => m.toLowerCase() === parts[0].toLowerCase() || m.slice(0, 3).toLowerCase() === parts[0].toLowerCase()
+    );
+    const yearNum = parseInt(parts[1], 10);
+    if (monthIndex >= 0 && !isNaN(yearNum)) {
+      return Array.from(new Set([trimmed, ...getMonthDateRange(yearNum, monthIndex + 1).allMonthKeys]));
+    }
+  }
+  const isoMatch = /^(\d{4})-(\d{1,2})$/.exec(trimmed);
+  if (isoMatch) {
+    return Array.from(new Set([trimmed, ...getMonthDateRange(isoMatch[1], isoMatch[2]).allMonthKeys]));
+  }
+  return [trimmed];
 }
 
 /**

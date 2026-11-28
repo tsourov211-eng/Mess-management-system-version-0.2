@@ -32,6 +32,7 @@ import {
     IconChartPie
 } from "@tabler/icons-react";
 import ConfirmModal from "@/components/ConfirmModal";
+import MemberSeatRentSection, { MonthlyMemberOption } from "@/components/MemberSeatRentSection";
 
 export default function MonthlyExpenseSetup() {
     const generateMonths = () => {
@@ -66,9 +67,18 @@ export default function MonthlyExpenseSetup() {
         additional: 0,
         mealCharge: 0,
     });
+    const [memberOverrides, setMemberOverrides] = useState<Record<string, string>>({});
+    const [saveAsMemberDefault, setSaveAsMemberDefault] = useState(false);
+    const [skipDefaultPrefillMonth, setSkipDefaultPrefillMonth] = useState<string | null>(null);
 
     const endpoint = `/api/admin/monthly-expense?month=${encodeURIComponent(month)}`;
-    const { data: responseData, isLoading, mutate } = useSWR<{ data?: any }>(endpoint);
+    const { data: responseData, isLoading, mutate } = useSWR<{
+        data?: any;
+        members?: MonthlyMemberOption[];
+        memberSeatRents?: { userId: string; amount: number }[];
+    }>(endpoint);
+
+    const members = responseData?.members || [];
 
     const [isSaving, setIsSaving] = useState(false);
     const [isResetting, setIsResetting] = useState(false);
@@ -81,12 +91,31 @@ export default function MonthlyExpenseSetup() {
         maid: number | string;
         additional: number | string;
         mealCharge: number | string;
+        memberOverrides: Record<string, string>;
     } | null>(null);
 
     // Sync state with SWR cached data
     useEffect(() => {
         setLastBeforeReset(null);
         setMessage(null);
+
+        const activeMembers = responseData?.members || [];
+        const monthSeatRents = responseData?.memberSeatRents || [];
+        const monthOverrideMap = new Map(monthSeatRents.map((r) => [r.userId, r.amount]));
+
+        const buildOverrides = () => {
+            const next: Record<string, string> = {};
+            const shouldUseMemberDefault = Boolean(responseData?.data) || skipDefaultPrefillMonth !== month;
+            for (const m of activeMembers) {
+                if (monthOverrideMap.has(m.id)) {
+                    next[m.id] = String(monthOverrideMap.get(m.id));
+                } else if (shouldUseMemberDefault && m.customSeatRent !== null && m.customSeatRent !== undefined) {
+                    next[m.id] = String(m.customSeatRent);
+                }
+            }
+            return next;
+        };
+
         if (responseData?.data) {
             const loaded = {
                 seatRent: responseData.data.seatRent ?? 0,
@@ -103,6 +132,7 @@ export default function MonthlyExpenseSetup() {
             setAdditional(loaded.additional);
             setMealCharge(loaded.mealCharge);
             setSavedConfig(loaded);
+            setMemberOverrides(buildOverrides());
         } else if (responseData && !responseData.data) {
             const empty = { seatRent: 0, electricityGas: 0, internet: 0, maid: 0, additional: 0, mealCharge: 0 };
             setSeatRent(0);
@@ -112,12 +142,22 @@ export default function MonthlyExpenseSetup() {
             setAdditional(0);
             setMealCharge(0);
             setSavedConfig(empty);
+            setMemberOverrides(buildOverrides());
         }
-    }, [responseData, month]);
+    }, [responseData, month, skipDefaultPrefillMonth]);
 
     const handleConfirmReset = async () => {
         setIsResetting(true);
         setMessage(null);
+        const snapshotBeforeReset = {
+            seatRent,
+            electricityGas,
+            internet,
+            maid,
+            additional,
+            mealCharge,
+            memberOverrides: { ...memberOverrides },
+        };
         try {
             const res = await fetch(`/api/admin/monthly-expense?month=${encodeURIComponent(month)}`, {
                 method: "DELETE",
@@ -125,6 +165,7 @@ export default function MonthlyExpenseSetup() {
             const data = await res.json();
             if (res.ok) {
                 const empty = { seatRent: 0, electricityGas: 0, internet: 0, maid: 0, additional: 0, mealCharge: 0 };
+                setSkipDefaultPrefillMonth(month);
                 setSeatRent(0);
                 setElectricityGas(0);
                 setInternet(0);
@@ -132,11 +173,12 @@ export default function MonthlyExpenseSetup() {
                 setAdditional(0);
                 setMealCharge(0);
                 setSavedConfig(empty);
-                setLastBeforeReset(null);
+                setMemberOverrides({});
+                setLastBeforeReset(snapshotBeforeReset);
                 setShowResetModal(false);
                 setMessage({
                     type: 'success',
-                    text: `Monthly expenses for ${month} have been successfully reset to ৳0 in the system.`
+                    text: `Monthly expenses and custom seat rents for ${month} have been reset to ৳0.`
                 });
                 mutate();
             } else {
@@ -159,24 +201,70 @@ export default function MonthlyExpenseSetup() {
 
     const handleUndoReset = () => {
         if (lastBeforeReset) {
+            setSkipDefaultPrefillMonth(null);
             setSeatRent(lastBeforeReset.seatRent);
             setElectricityGas(lastBeforeReset.electricityGas);
             setInternet(lastBeforeReset.internet);
             setMaid(lastBeforeReset.maid);
             setAdditional(lastBeforeReset.additional);
             setMealCharge(lastBeforeReset.mealCharge);
+            setMemberOverrides(lastBeforeReset.memberOverrides || {});
             setLastBeforeReset(null);
             setMessage({
                 type: 'info',
-                text: `Restored previous expense values for ${month}.`
+                text: `Restored previous expense values for ${month}. Click Save to persist them.`
             });
         }
     };
 
+    const handleMemberOverrideChange = (userId: string, value: string) => {
+        setMemberOverrides((prev) => ({
+            ...prev,
+            [userId]: value,
+        }));
+    };
+
+    const handleResetAllMemberOverrides = () => {
+        setMemberOverrides({});
+    };
+
+    const handleApplyMemberDefaults = () => {
+        const next: Record<string, string> = {};
+        for (const m of members) {
+            if (m.customSeatRent !== null && m.customSeatRent !== undefined) {
+                next[m.id] = String(m.customSeatRent);
+            }
+        }
+        setMemberOverrides(next);
+    };
+
     const handleSave = async () => {
+        for (const m of members) {
+            const raw = memberOverrides[m.id];
+            if (raw !== undefined && String(raw).trim() !== "") {
+                const parsedVal = Number(raw);
+                if (!Number.isFinite(parsedVal) || parsedVal < 0 || parsedVal > 1000000) {
+                    setMessage({
+                        type: 'error',
+                        text: `Please enter a valid seat rent (0 to 1,000,000) for ${m.name || "member"}.`
+                    });
+                    return;
+                }
+            }
+        }
+
         setIsSaving(true);
         setMessage(null);
         try {
+            const memberSeatRents = members.map((m) => {
+                const raw = memberOverrides[m.id];
+                const trimmed = raw !== undefined ? String(raw).trim() : "";
+                return {
+                    userId: m.id,
+                    amount: trimmed === "" ? null : Number(trimmed),
+                };
+            });
+
             const res = await fetch("/api/admin/monthly-expense", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
@@ -188,6 +276,8 @@ export default function MonthlyExpenseSetup() {
                     maid: Number(maid) || 0,
                     additional: Number(additional) || 0,
                     mealCharge: Number(mealCharge) || 0,
+                    memberSeatRents,
+                    saveAsMemberDefault,
                 })
             });
 
@@ -202,8 +292,9 @@ export default function MonthlyExpenseSetup() {
                     mealCharge: Number(mealCharge) || 0,
                 };
                 setSavedConfig(updated);
+                setSkipDefaultPrefillMonth(null);
                 setLastBeforeReset(null);
-                setMessage({ type: 'success', text: "Monthly expense successfully saved!" });
+                setMessage({ type: 'success', text: "Monthly expense & member seat rents successfully saved!" });
                 mutate();
             } else {
                 setMessage({ type: 'error', text: data.error || "Failed to save expense." });
@@ -215,13 +306,29 @@ export default function MonthlyExpenseSetup() {
         }
     };
 
-    const total = 
-        (Number(seatRent) || 0) + 
-        (Number(electricityGas) || 0) + 
-        (Number(internet) || 0) + 
-        (Number(maid) || 0) + 
-        (Number(additional) || 0) + 
+    const sharedOverheadWithoutSeat =
+        (Number(electricityGas) || 0) +
+        (Number(internet) || 0) +
+        (Number(maid) || 0) +
+        (Number(additional) || 0) +
         (Number(mealCharge) || 0);
+
+    const total = (Number(seatRent) || 0) + sharedOverheadWithoutSeat;
+
+    const customMemberBreakdown = members
+        .filter((m) => {
+            const raw = memberOverrides[m.id];
+            return raw !== undefined && String(raw).trim() !== "";
+        })
+        .map((m) => {
+            const customRent = Math.max(0, Number(memberOverrides[m.id]) || 0);
+            return {
+                id: m.id,
+                name: m.name || "Member",
+                seatRent: customRent,
+                totalFixed: sharedOverheadWithoutSeat + customRent,
+            };
+        });
 
     // Format "October 2026" to "Oct 2026"
     const formatShortMonth = (fullMonthStr: string) => {
@@ -313,7 +420,7 @@ export default function MonthlyExpenseSetup() {
                                 <Home size={18} strokeWidth={2.5} />
                             </div>
                             <h4 className="font-bold text-xs sm:text-[13px] text-slate-900 leading-tight">
-                                Seat Rent
+                                Default Seat Rent
                             </h4>
                         </div>
                         <div className="bg-[#F1F5F9]/80 rounded-xl px-3 py-2 flex items-center justify-between border border-slate-100/60 focus-within:ring-2 focus-within:ring-orange-500/20 focus-within:border-orange-500 focus-within:bg-white transition-all">
@@ -464,6 +571,21 @@ export default function MonthlyExpenseSetup() {
 
                 </div>
 
+                {/* 3.5 Per-Member Seat Rent Override Section (Mobile) */}
+                <MemberSeatRentSection
+                    month={month}
+                    defaultSeatRent={Number(seatRent) || 0}
+                    sharedOverheadWithoutSeat={sharedOverheadWithoutSeat}
+                    members={members}
+                    overrides={memberOverrides}
+                    onChangeOverride={handleMemberOverrideChange}
+                    onResetAll={handleResetAllMemberOverrides}
+                    onApplyMemberDefaults={handleApplyMemberDefaults}
+                    saveAsMemberDefault={saveAsMemberDefault}
+                    onToggleSaveAsDefault={setSaveAsMemberDefault}
+                    isLoading={isLoading}
+                />
+
                 {/* 4. Action Buttons Row (Side-by-Side) */}
                 <div className="flex items-center gap-3">
                     {/* Reset Button */}
@@ -564,13 +686,31 @@ export default function MonthlyExpenseSetup() {
                                 <Users size={19} strokeWidth={2.5} />
                             </div>
                             <span className="font-black text-xs sm:text-sm text-slate-900">
-                                Per Member
+                                {customMemberBreakdown.length > 0 ? "Default / Member" : "Per Member"}
                             </span>
                         </div>
                         <span className="font-black text-lg sm:text-xl text-slate-900">
                             ৳ {total.toLocaleString()}
                         </span>
                     </div>
+
+                    {customMemberBreakdown.length > 0 && (
+                        <div className="bg-orange-50/70 border border-orange-100 rounded-2xl p-3 space-y-1.5">
+                            <p className="text-[11px] font-black text-orange-800 uppercase tracking-wider">
+                                Custom Member Rents ({customMemberBreakdown.length})
+                            </p>
+                            <div className="space-y-1 max-h-36 overflow-y-auto">
+                                {customMemberBreakdown.map((item) => (
+                                    <div key={item.id} className="flex items-center justify-between text-xs">
+                                        <span className="font-bold text-slate-700 truncate pr-2">{item.name}</span>
+                                        <span className="font-black text-slate-900 shrink-0">
+                                            ৳{item.seatRent.toLocaleString()} <span className="text-[10px] font-semibold text-slate-500">(Total ৳{item.totalFixed.toLocaleString()})</span>
+                                        </span>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
 
                 </div>
 
@@ -642,28 +782,45 @@ export default function MonthlyExpenseSetup() {
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                     
                     {/* Left Column - Form */}
-                    <div className="lg:col-span-8 bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-                        <div className="p-5 border-b border-gray-100 bg-gray-50/50 flex items-center justify-between">
-                            <h2 className="text-base font-extrabold text-[#0B132B]">Overhead Expense Categories</h2>
-                            <span className="text-xs font-semibold text-gray-500">Amounts will be shared equally</span>
+                    <div className="lg:col-span-8 space-y-6">
+                        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                            <div className="p-5 border-b border-gray-100 bg-gray-50/50 flex items-center justify-between">
+                                <h2 className="text-base font-extrabold text-[#0B132B]">Overhead Expense Categories</h2>
+                                <span className="text-xs font-semibold text-gray-500">Shared amounts (Seat rent customizable below)</span>
+                            </div>
+
+                            <div className="p-6 space-y-3 relative">
+                                {isLoading && (
+                                    <div className="absolute inset-0 bg-white/60 backdrop-blur-sm z-10 flex items-center justify-center rounded-b-2xl">
+                                        <p className="font-bold text-orange-600 animate-pulse">Loading data...</p>
+                                    </div>
+                                )}
+
+                                <DesktopInputField icon={IconHome} color="text-orange-500" title="Default Seat Rent / Room Value" desc="Default monthly room/seat rent (can customize per member below)" value={seatRent} setValue={setSeatRent} />
+                                <DesktopInputField icon={IconBolt} color="text-yellow-500" title="Electricity Bill + Gas" desc="Total electricity and gas bill per member" value={electricityGas} setValue={setElectricityGas} />
+                                <DesktopInputField icon={IconWifi} color="text-blue-500" title="Internet Bill" desc="Total internet bill per member" value={internet} setValue={setInternet} />
+                                <DesktopInputField icon={IconUser} color="text-green-500" title="Maid Charge" desc="Maid/cleaning service per member" value={maid} setValue={setMaid} />
+                                <DesktopInputField icon={IconDots} color="text-purple-500" title="Additional (Optional)" desc="Any other expense (water, maintenance, etc.)" value={additional} setValue={setAdditional} />
+                                <DesktopInputField icon={IconToolsKitchen2} color="text-pink-500" title="Monthly Meal Charge" desc="Monthly food/kitchen charge per member" value={mealCharge} setValue={setMealCharge} />
+                            </div>
                         </div>
 
-                        <div className="p-6 space-y-3 relative">
-                            {isLoading && (
-                                <div className="absolute inset-0 bg-white/60 backdrop-blur-sm z-10 flex items-center justify-center rounded-b-2xl">
-                                    <p className="font-bold text-orange-600 animate-pulse">Loading data...</p>
-                                </div>
-                            )}
+                        {/* Per-Member Seat Rent Section (Desktop) */}
+                        <MemberSeatRentSection
+                            month={month}
+                            defaultSeatRent={Number(seatRent) || 0}
+                            sharedOverheadWithoutSeat={sharedOverheadWithoutSeat}
+                            members={members}
+                            overrides={memberOverrides}
+                            onChangeOverride={handleMemberOverrideChange}
+                            onResetAll={handleResetAllMemberOverrides}
+                            onApplyMemberDefaults={handleApplyMemberDefaults}
+                            saveAsMemberDefault={saveAsMemberDefault}
+                            onToggleSaveAsDefault={setSaveAsMemberDefault}
+                            isLoading={isLoading}
+                        />
 
-                            <DesktopInputField icon={IconHome} color="text-orange-500" title="Seat Rent / Room Value" desc="Monthly room/seat rent per member" value={seatRent} setValue={setSeatRent} />
-                            <DesktopInputField icon={IconBolt} color="text-yellow-500" title="Electricity Bill + Gas" desc="Total electricity and gas bill per member" value={electricityGas} setValue={setElectricityGas} />
-                            <DesktopInputField icon={IconWifi} color="text-blue-500" title="Internet Bill" desc="Total internet bill per member" value={internet} setValue={setInternet} />
-                            <DesktopInputField icon={IconUser} color="text-green-500" title="Maid Charge" desc="Maid/cleaning service per member" value={maid} setValue={setMaid} />
-                            <DesktopInputField icon={IconDots} color="text-purple-500" title="Additional (Optional)" desc="Any other expense (water, maintenance, etc.)" value={additional} setValue={setAdditional} />
-                            <DesktopInputField icon={IconToolsKitchen2} color="text-pink-500" title="Monthly Meal Charge" desc="Monthly food/kitchen charge per member" value={mealCharge} setValue={setMealCharge} />
-                        </div>
-
-                        <div className="p-5 bg-gray-50/50 border-t border-gray-100 flex items-center justify-end gap-3">
+                        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5 flex items-center justify-end gap-3">
                             <button 
                                 type="button"
                                 onClick={() => setShowResetModal(true)}
@@ -673,6 +830,7 @@ export default function MonthlyExpenseSetup() {
                                 <span>Reset</span>
                             </button>
                             <button 
+                                type="button"
                                 onClick={handleSave}
                                 disabled={isSaving}
                                 className="px-6 py-2.5 bg-[#FF6B00] hover:bg-orange-600 text-white rounded-xl font-bold text-sm transition-all shadow-md shadow-orange-500/20 cursor-pointer disabled:opacity-70"
@@ -684,19 +842,19 @@ export default function MonthlyExpenseSetup() {
 
                     {/* Right Column - Summary */}
                     <div className="lg:col-span-4 space-y-4">
-                        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+                        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 sticky top-6">
                             <div className="flex items-center gap-3 border-b border-gray-100 pb-4 mb-4">
                                 <div className="w-10 h-10 rounded-xl bg-orange-50 text-[#FF6B00] flex items-center justify-center shrink-0">
                                     <IconChartPie size={20} stroke={1.5} />
                                 </div>
                                 <div>
                                     <h3 className="text-base font-extrabold text-[#0B132B]">Expense Summary</h3>
-                                    <p className="text-xs text-gray-500 font-bold mt-0.5">Total amount per member for {month}</p>
+                                    <p className="text-xs text-gray-500 font-bold mt-0.5">Default &amp; custom rates for {month}</p>
                                 </div>
                             </div>
 
                             <div className="space-y-3 mb-6">
-                                <DesktopSummaryRow color="bg-orange-500" label="Seat Rent" value={seatRent} />
+                                <DesktopSummaryRow color="bg-orange-500" label="Default Seat Rent" value={seatRent} />
                                 <DesktopSummaryRow color="bg-yellow-500" label="Electricity + Gas" value={electricityGas} />
                                 <DesktopSummaryRow color="bg-blue-500" label="Internet" value={internet} />
                                 <DesktopSummaryRow color="bg-green-500" label="Maid Charge" value={maid} />
@@ -706,13 +864,39 @@ export default function MonthlyExpenseSetup() {
 
                             <div className="bg-emerald-50 border border-emerald-100 rounded-2xl p-4 flex items-center justify-between shadow-sm">
                                 <div>
-                                    <p className="text-[11px] font-bold text-emerald-700 uppercase tracking-wider">Per Member Total</p>
+                                    <p className="text-[11px] font-bold text-emerald-700 uppercase tracking-wider">
+                                        {customMemberBreakdown.length > 0 ? "Default Per Member" : "Per Member Total"}
+                                    </p>
                                     <p className="text-2xl font-black text-slate-900 mt-0.5">৳ {total.toLocaleString()}</p>
                                 </div>
                                 <div className="w-10 h-10 rounded-xl bg-white text-emerald-600 shadow-sm flex items-center justify-center shrink-0">
                                     <IconCalculator size={22} stroke={2} />
                                 </div>
                             </div>
+
+                            {customMemberBreakdown.length > 0 && (
+                                <div className="mt-4 bg-orange-50/70 border border-orange-100 rounded-2xl p-4 space-y-2">
+                                    <div className="flex items-center justify-between">
+                                        <p className="text-[11px] font-black text-orange-800 uppercase tracking-wider">
+                                            Custom Seat Rents
+                                        </p>
+                                        <span className="text-[10px] font-black bg-white text-orange-700 border border-orange-200 px-2 py-0.5 rounded-full">
+                                            {customMemberBreakdown.length} member{customMemberBreakdown.length > 1 ? "s" : ""}
+                                        </span>
+                                    </div>
+                                    <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                                        {customMemberBreakdown.map((item) => (
+                                            <div key={item.id} className="flex items-center justify-between text-xs bg-white/80 px-2.5 py-1.5 rounded-xl border border-orange-100/80">
+                                                <span className="font-bold text-slate-700 truncate pr-2">{item.name}</span>
+                                                <div className="text-right shrink-0">
+                                                    <span className="font-black text-orange-600">৳{item.seatRent.toLocaleString()}</span>
+                                                    <span className="text-[10px] text-slate-400 font-semibold ml-1">(Total ৳{item.totalFixed.toLocaleString()})</span>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
                         </div>
                     </div>
 
@@ -730,7 +914,7 @@ export default function MonthlyExpenseSetup() {
                 title="Reset Monthly Expenses"
                 message={
                     <span>
-                        Are you sure you want to reset all overhead charges for <strong className="text-slate-800">{month}</strong>? This will clear all amounts to <strong className="text-slate-800">৳0</strong> in the database.
+                        Are you sure you want to reset all overhead charges and monthly custom seat rents for <strong className="text-slate-800">{month}</strong>? This will clear all amounts to <strong className="text-slate-800">৳0</strong> in the database.
                     </span>
                 }
                 confirmText="Reset to ৳0"

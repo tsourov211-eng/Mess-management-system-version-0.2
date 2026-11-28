@@ -89,6 +89,14 @@ export const GuestMealSubmissionSchema = z.object({
 /**
  * 7. Monthly Expense Configuration
  */
+export const MemberSeatRentItemSchema = z.object({
+  userId: z.string().min(1, "User ID is required"),
+  amount: z.union([
+    z.coerce.number().min(0, "Seat rent cannot be negative").max(1000000),
+    z.null(),
+  ]),
+});
+
 export const MonthlyExpenseSchema = z.object({
   month: z.string().min(3, "Month name is required"),
   seatRent: z.coerce.number().min(0).default(0),
@@ -97,16 +105,24 @@ export const MonthlyExpenseSchema = z.object({
   maid: z.coerce.number().min(0).default(0),
   additional: z.coerce.number().min(0).default(0),
   mealCharge: z.coerce.number().min(0).default(0),
+  memberSeatRents: z.array(MemberSeatRentItemSchema).optional(),
+  saveAsMemberDefault: z.boolean().optional().default(false),
 });
 
 /**
  * 8. Admin User Updates & Roles
  */
+const OptionalSeatRentSchema = z.union([
+  z.coerce.number().min(0, "Seat rent cannot be negative").max(1000000),
+  z.null(),
+]).optional();
+
 export const AdminUpdateUserSchema = z.object({
   userId: z.string().min(1, "User ID is required"),
   newRole: z.enum(["admin", "manager", "member", "suspended"]).optional(),
   name: z.string().trim().min(1).max(100).optional(),
   phone: z.string().trim().max(20).optional(),
+  customSeatRent: OptionalSeatRentSchema,
 });
 
 export const AdminCreateUserSchema = z.object({
@@ -115,6 +131,7 @@ export const AdminCreateUserSchema = z.object({
   phone: z.string().trim().max(20).optional().nullable(),
   role: z.enum(["admin", "manager", "member"]).default("member"),
   password: z.string().min(6).max(100).optional().default("123456"),
+  customSeatRent: OptionalSeatRentSchema,
 });
 
 /**

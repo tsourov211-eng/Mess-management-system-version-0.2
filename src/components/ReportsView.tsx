@@ -39,6 +39,8 @@ export default function ReportsView() {
         liveMealRate: 0,
         currentBalance: 0,
         mealCost: 0,
+        seatRent: 0,
+        isCustomSeatRent: false,
         fixedCost: 0,
         totalCost: 0,
         isPositive: true,
@@ -144,12 +146,13 @@ export default function ReportsView() {
             // Summary Box Table
             autoTable(doc, {
                 startY: 48,
-                head: [["Total Deposit", "Total Meals", "Meal Rate", "Meal Cost", "Fixed Overhead", "Total Cost", "Final Balance"]],
+                head: [["Total Deposit", "Total Meals", "Meal Rate", "Meal Cost", "Seat Rent", "Fixed Overhead", "Total Cost", "Final Balance"]],
                 body: [[
                     `Tk ${data.stats.totalDeposit.toLocaleString()}`,
                     `${data.stats.totalMeals}`,
                     `Tk ${data.stats.liveMealRate.toFixed(2)}`,
                     `Tk ${data.stats.mealCost.toFixed(2)}`,
+                    `Tk ${Number(data.stats.seatRent || 0).toFixed(0)}${data.stats.isCustomSeatRent ? " (Custom)" : ""}`,
                     `Tk ${data.stats.fixedCost.toFixed(2)}`,
                     `Tk ${data.stats.totalCost.toFixed(2)}`,
                     `${data.stats.isPositive ? "+" : "-"} Tk ${Math.abs(data.stats.currentBalance).toFixed(2)}`
@@ -291,6 +294,8 @@ export default function ReportsView() {
             excelRows.push({ "Date": "Total Deposit (Tk):", "Day": data.stats.totalDeposit, "Breakfast": "", "Lunch": "", "Dinner": "", "Guest": "", "Total Meals": "", "Deposit (Tk)": "", "Bazaar (Tk)": "", "Details": "" });
             excelRows.push({ "Date": "Total Meals:", "Day": data.stats.totalMeals, "Breakfast": "", "Lunch": "", "Dinner": "", "Guest": "", "Total Meals": "", "Deposit (Tk)": "", "Bazaar (Tk)": "", "Details": "" });
             excelRows.push({ "Date": "Live Meal Rate (Tk):", "Day": data.stats.liveMealRate, "Breakfast": "", "Lunch": "", "Dinner": "", "Guest": "", "Total Meals": "", "Deposit (Tk)": "", "Bazaar (Tk)": "", "Details": "" });
+            excelRows.push({ "Date": "Seat Rent (Tk):", "Day": `${data.stats.seatRent ?? 0}${data.stats.isCustomSeatRent ? " (Custom)" : ""}`, "Breakfast": "", "Lunch": "", "Dinner": "", "Guest": "", "Total Meals": "", "Deposit (Tk)": "", "Bazaar (Tk)": "", "Details": "" });
+            excelRows.push({ "Date": "Fixed Overhead (Tk):", "Day": data.stats.fixedCost ?? 0, "Breakfast": "", "Lunch": "", "Dinner": "", "Guest": "", "Total Meals": "", "Deposit (Tk)": "", "Bazaar (Tk)": "", "Details": "" });
             excelRows.push({ "Date": "Total Month Cost (Tk):", "Day": data.stats.totalCost, "Breakfast": "", "Lunch": "", "Dinner": "", "Guest": "", "Total Meals": "", "Deposit (Tk)": "", "Bazaar (Tk)": "", "Details": "" });
             excelRows.push({ "Date": "Net Final Balance (Tk):", "Day": data.stats.currentBalance, "Breakfast": "", "Lunch": "", "Dinner": "", "Guest": "", "Total Meals": "", "Deposit (Tk)": "", "Bazaar (Tk)": "", "Details": "" });
             excelRows.push({});
@@ -590,9 +595,16 @@ export default function ReportsView() {
                         </div>
 
                         {stats.fixedCost > 0 && (
-                            <div className="flex items-center justify-between py-2 border-b border-gray-100/80 text-xs sm:text-[13px]">
-                                <span className="font-semibold text-slate-500">Fixed Overhead (Room / Utilities / Maid)</span>
-                                <span className="font-black text-[#EF4444]">- Tk {stats.fixedCost.toFixed(2)}</span>
+                            <div className="flex items-center justify-between py-2 border-b border-gray-100/80 text-xs sm:text-[13px] gap-2">
+                                <span className="font-semibold text-slate-500">
+                                    Fixed Overhead (Room / Utilities / Maid)
+                                    {stats.isCustomSeatRent && (
+                                        <span className="block text-[10px] font-bold text-orange-600">
+                                            Includes Custom Seat Rent: Tk {Number(stats.seatRent || 0).toLocaleString()}
+                                        </span>
+                                    )}
+                                </span>
+                                <span className="font-black text-[#EF4444] shrink-0">- Tk {stats.fixedCost.toFixed(2)}</span>
                             </div>
                         )}
 
@@ -830,9 +842,16 @@ export default function ReportsView() {
                                 </div>
 
                                 {stats.fixedCost > 0 && (
-                                    <div className="flex justify-between items-center py-3 border-b border-dashed border-gray-200">
-                                        <span className="font-bold text-gray-600">Fixed Overhead (Room / Utilities / Maid)</span>
-                                        <span className="font-extrabold text-red-500 text-lg">- Tk {stats.fixedCost.toFixed(2)}</span>
+                                    <div className="flex justify-between items-center py-3 border-b border-dashed border-gray-200 gap-3">
+                                        <span className="font-bold text-gray-600">
+                                            Fixed Overhead (Room / Utilities / Maid)
+                                            {stats.isCustomSeatRent && (
+                                                <span className="block text-xs font-bold text-orange-600 mt-0.5">
+                                                    Includes Custom Seat Rent: Tk {Number(stats.seatRent || 0).toLocaleString()}
+                                                </span>
+                                            )}
+                                        </span>
+                                        <span className="font-extrabold text-red-500 text-lg shrink-0">- Tk {stats.fixedCost.toFixed(2)}</span>
                                     </div>
                                 )}
 

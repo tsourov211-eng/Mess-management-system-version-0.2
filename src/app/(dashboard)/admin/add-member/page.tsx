@@ -199,6 +199,7 @@ export default function AddMemberPage() {
     const [phone, setPhone] = useState("");
     const [role, setRole] = useState("member");
     const [password, setPassword] = useState("");
+    const [customSeatRent, setCustomSeatRent] = useState("");
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [error, setError] = useState("");
     
@@ -209,6 +210,16 @@ export default function AddMemberPage() {
         setError("");
         setIsSubmitting(true);
 
+        const trimmedSeatRent = customSeatRent.trim();
+        if (trimmedSeatRent !== "") {
+            const parsedSeatRent = Number(trimmedSeatRent);
+            if (!Number.isFinite(parsedSeatRent) || parsedSeatRent < 0 || parsedSeatRent > 1000000) {
+                setError("Please enter a valid seat rent amount (0 to 1,000,000).");
+                setIsSubmitting(false);
+                return;
+            }
+        }
+
         try {
             const res = await fetch("/api/admin/users", {
                 method: "POST",
@@ -218,7 +229,8 @@ export default function AddMemberPage() {
                     email,
                     phone,
                     role,
-                    password: password || "123456"
+                    password: password || "123456",
+                    customSeatRent: trimmedSeatRent === "" ? null : Number(trimmedSeatRent),
                 }),
             });
 
@@ -343,22 +355,48 @@ export default function AddMemberPage() {
                         </div>
 
                         {/* Password (Optional, default 123456) */}
-                        <div className="md:col-span-2">
-                            <label className="block text-sm font-bold text-gray-900 mb-2 ml-1 flex items-center justify-between">
+                        <div>
+                            <label htmlFor="add-member-password" className="block text-sm font-bold text-gray-900 mb-2 ml-1 flex items-center justify-between">
                                 <span>Initial Password</span>
                                 <span className="text-[11px] font-bold text-orange-600 bg-orange-50 border border-orange-200/60 px-2 py-0.5 rounded-md">Default: 123456</span>
                             </label>
                             <div className="relative flex items-center">
                                 <div className="absolute left-3.5 text-slate-400">
-                                    <IconKey className="w-5 h-5 text-purple-500/80" stroke={2} />
+                                    <IconKey className="w-5 h-5 text-purple-500/80" stroke={2} aria-hidden="true" />
                                 </div>
                                 <input
+                                    id="add-member-password"
+                                    name="password"
                                     type="text"
                                     value={password}
                                     onChange={(e) => setPassword(e.target.value)}
-                                    placeholder="Enter custom password or leave blank for 123456"
-                                    className="w-full pl-11 pr-4 py-3 bg-white/95 border border-slate-200/90 rounded-xl outline-none focus:bg-white focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 transition-all placeholder-slate-400 text-sm text-slate-900 font-bold shadow-2xs hover:border-slate-300"
+                                    placeholder="Leave blank for 123456"
+                                    className="w-full pl-11 pr-4 py-3 bg-white/95 border border-slate-200/90 rounded-xl outline-none focus:bg-white focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 transition-all placeholder-slate-400 text-base sm:text-sm text-slate-900 font-bold shadow-2xs hover:border-slate-300"
                                 />
+                            </div>
+                        </div>
+
+                        {/* Custom Seat Rent (Optional, default Mess Rate) */}
+                        <div>
+                            <label htmlFor="add-member-seat-rent" className="block text-sm font-bold text-gray-900 mb-2 ml-1 flex items-center justify-between">
+                                <span>Custom Seat Rent (৳)</span>
+                                <span className="text-[11px] font-bold text-slate-600 bg-slate-100 border border-slate-200/80 px-2 py-0.5 rounded-md">Optional</span>
+                            </label>
+                            <div className="relative flex items-center">
+                                <input
+                                    id="add-member-seat-rent"
+                                    name="customSeatRent"
+                                    type="number"
+                                    inputMode="decimal"
+                                    min="0"
+                                    max="1000000"
+                                    step="any"
+                                    value={customSeatRent}
+                                    onChange={(e) => setCustomSeatRent(e.target.value)}
+                                    placeholder="Leave blank for Mess Default"
+                                    className="w-full pl-4 pr-9 py-3 bg-white/95 border border-slate-200/90 rounded-xl outline-none focus:bg-white focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 transition-all placeholder-slate-400 text-base sm:text-sm text-slate-900 font-bold shadow-2xs hover:border-slate-300"
+                                />
+                                <span className="absolute right-3.5 text-xs font-bold text-slate-400 pointer-events-none">৳</span>
                             </div>
                         </div>
                     </div>

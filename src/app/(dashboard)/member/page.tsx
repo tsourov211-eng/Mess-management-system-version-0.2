@@ -1745,6 +1745,13 @@ export default function MemberDashboard() {
                                                             <div className="flex items-center gap-1.5 min-w-0">
                                                                 <span className="text-sm shrink-0">{oh.icon}</span>
                                                                 <span className="text-[11px] font-black truncate">{oh.label}</span>
+                                                                {oh.id === "Seat Rent" && monthlyOverheadConfig?.isCustomSeatRent && (
+                                                                    <span className={`text-[8px] font-black px-1 py-0.2 rounded shrink-0 ${
+                                                                        isSelected ? "bg-white/20 text-white" : "bg-orange-100 text-orange-700"
+                                                                    }`}>
+                                                                        Custom
+                                                                    </span>
+                                                                )}
                                                             </div>
                                                             {/* Checkbox indicator */}
                                                             <div className={`w-4 h-4 rounded-md flex items-center justify-center shrink-0 text-[10px] font-black transition-colors ${

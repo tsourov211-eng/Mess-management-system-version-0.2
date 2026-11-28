@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { 
   calculateMealRate, 
   calculateFixedCostPerMember, 
+  calculateMemberOverheadBreakdown,
   calculateMemberSummary, 
   getMonthDateRange,
   round1,
@@ -51,6 +52,7 @@ export async function GET(req: Request) {
       expenseAgg,
       allMeals,
       monthlyExpenseConfig,
+      memberSeatRents,
       members,
       allMonthDeposits,
       allMonthExpenses,
@@ -72,6 +74,11 @@ export async function GET(req: Request) {
       prisma.monthlyExpense.findFirst({
         where: { month: { in: allMonthKeys } },
       }),
+      // 3.5 Per-member monthly seat rent overrides
+      prisma.memberSeatRent.findMany({
+        where: { month: { in: allMonthKeys } },
+        select: { userId: true, amount: true },
+      }),
       // 4. All active mess members
       prisma.user.findMany({
         where: { 
@@ -81,6 +88,7 @@ export async function GET(req: Request) {
           id: true,
           name: true,
           role: true,
+          customSeatRent: true,
         },
       }),
       // 5. All approved deposits for the month (single bulk query)
@@ -113,6 +121,7 @@ export async function GET(req: Request) {
 
     const liveMealRate = calculateMealRate(totalBazaarCost, totalMealsConsumed);
     const fixedCostPerMember = calculateFixedCostPerMember(monthlyExpenseConfig);
+    const seatRentOverrideMap = new Map(memberSeatRents.map((r) => [r.userId, r.amount]));
 
     // In-memory indexing for O(1) lookups per member
     const depositsByUser = new Map<string, number>();
@@ -139,6 +148,13 @@ export async function GET(req: Request) {
       const bazaarAmount = expensesByUser.get(member.id) || 0;
       const mealsConsumed = mealsByUser.get(member.id) || 0;
 
+      const overhead = calculateMemberOverheadBreakdown({
+        role: member.role,
+        monthlyExpenseConfig,
+        memberCustomSeatRent: member.customSeatRent ?? null,
+        memberMonthSeatRent: seatRentOverrideMap.has(member.id) ? seatRentOverrideMap.get(member.id)! : null,
+      });
+
       const summary = calculateMemberSummary({
         userId: member.id,
         name: member.name || "Unnamed",
@@ -146,7 +162,7 @@ export async function GET(req: Request) {
         totalDeposit: depositAmount,
         totalMeals: mealsConsumed,
         mealRate: liveMealRate,
-        fixedCost: fixedCostPerMember,
+        fixedCost: overhead.totalFixedCost,
         actualSharedCost: 0,
       });
 
@@ -160,6 +176,8 @@ export async function GET(req: Request) {
         depositAmount: round2(depositAmount),
         mealsConsumed: round1(mealsConsumed),
         mealCost: summary.mealCost,
+        seatRent: overhead.seatRent,
+        isCustomSeatRent: overhead.isCustomSeatRent,
         fixedCost: summary.fixedCost,
         totalCost: summary.totalCost,
         currentBalance: summary.balance,

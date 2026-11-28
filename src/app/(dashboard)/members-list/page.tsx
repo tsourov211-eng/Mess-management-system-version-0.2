@@ -31,7 +31,7 @@ export default function MembersListPage() {
     // Edit Modal State
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
     const [editingMember, setEditingMember] = useState<any>(null);
-    const [editForm, setEditForm] = useState({ name: "", phone: "", role: "member" });
+    const [editForm, setEditForm] = useState({ name: "", phone: "", role: "member", customSeatRent: "" });
     const [isSubmittingEdit, setIsSubmittingEdit] = useState(false);
 
     // Delete Modal State
@@ -46,6 +46,10 @@ export default function MembersListPage() {
             name: member.name || "",
             phone: member.phone !== "N/A" ? member.phone : "",
             role: member.role || "member",
+            customSeatRent:
+                member.customSeatRent !== null && member.customSeatRent !== undefined
+                    ? String(member.customSeatRent)
+                    : "",
         });
         setIsEditModalOpen(true);
     };
@@ -53,12 +57,25 @@ export default function MembersListPage() {
     const handleSaveEdit = async (e?: React.FormEvent) => {
         if (e) e.preventDefault();
         if (!editingMember || !isAdmin) return;
+        const trimmedRent = editForm.customSeatRent.trim();
+        if (trimmedRent !== "") {
+            const rentNum = Number(trimmedRent);
+            if (!Number.isFinite(rentNum) || rentNum < 0 || rentNum > 1000000) {
+                alert("Please enter a valid seat rent between 0 and 1,000,000.");
+                return;
+            }
+        }
         setIsSubmittingEdit(true);
         try {
             const res = await fetch(`/api/members/${editingMember.id}`, {
                 method: "PATCH",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(editForm),
+                body: JSON.stringify({
+                    name: editForm.name,
+                    phone: editForm.phone,
+                    role: editForm.role,
+                    customSeatRent: trimmedRent === "" ? null : Number(trimmedRent),
+                }),
             });
 
             if (res.ok) {
@@ -269,6 +286,22 @@ export default function MembersListPage() {
                                                             {balanceFormatted}
                                                         </span>
                                                     </div>
+
+                                                    {(member.seatRent > 0 || member.isCustomSeatRent) && (
+                                                        <>
+                                                            <div className="w-px h-6 bg-slate-200/80 mx-2.5 sm:mx-3 shrink-0" />
+                                                            <div className="flex flex-col">
+                                                                <span className="text-[10px] font-bold text-slate-400 leading-tight">
+                                                                    Seat Rent
+                                                                </span>
+                                                                <span className={`text-xs sm:text-[13px] font-black leading-tight mt-0.5 ${
+                                                                    member.isCustomSeatRent ? "text-orange-600" : "text-slate-700"
+                                                                }`}>
+                                                                    ৳ {Number(member.seatRent || 0).toLocaleString()}
+                                                                </span>
+                                                            </div>
+                                                        </>
+                                                    )}
                                                 </div>
 
                                                 {/* Action Buttons (Admin only) */}
@@ -415,8 +448,8 @@ export default function MembersListPage() {
                                         </div>
                                     </div>
 
-                                    {/* Middle Row: Deposit & Balance Pills */}
-                                    <div className={`grid grid-cols-2 gap-2.5 ${isAdmin ? "my-4" : "mt-4"}`}>
+                                    {/* Middle Row: Deposit, Balance & Seat Rent Pills */}
+                                    <div className={`grid grid-cols-3 gap-2 ${isAdmin ? "my-4" : "mt-4"}`}>
                                         <div className="bg-slate-50/80 border border-slate-100 rounded-2xl p-3 flex flex-col">
                                             <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Deposit</span>
                                             <span className="text-sm font-black text-slate-900 mt-0.5 truncate">
@@ -428,6 +461,22 @@ export default function MembersListPage() {
                                             <span className={`text-sm font-black mt-0.5 truncate ${isPositive ? "text-emerald-600" : "text-rose-600"}`}>
                                                 {isPositive ? "+ ৳ " : "- ৳ "}
                                                 {balanceFormatted}
+                                            </span>
+                                        </div>
+                                        <div className={`rounded-2xl p-3 flex flex-col border ${
+                                            member.isCustomSeatRent
+                                                ? "bg-orange-50/70 border-orange-200/80"
+                                                : "bg-slate-50/80 border-slate-100"
+                                        }`}>
+                                            <span className={`text-[10px] font-bold uppercase tracking-wider ${
+                                                member.isCustomSeatRent ? "text-orange-700" : "text-gray-400"
+                                            }`}>
+                                                {member.isCustomSeatRent ? "Custom Rent" : "Seat Rent"}
+                                            </span>
+                                            <span className={`text-sm font-black mt-0.5 truncate ${
+                                                member.isCustomSeatRent ? "text-orange-700" : "text-slate-900"
+                                            }`}>
+                                                ৳ {Number(member.seatRent || 0).toLocaleString()}
                                             </span>
                                         </div>
                                     </div>
@@ -522,18 +571,59 @@ export default function MembersListPage() {
                             </div>
 
                             <div>
-                                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
+                                <label htmlFor="members-list-edit-role" className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">
                                     Role
                                 </label>
                                 <select 
+                                    id="members-list-edit-role"
+                                    name="role"
                                     value={editForm.role}
                                     onChange={(e) => setEditForm({ ...editForm, role: e.target.value })}
-                                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-semibold text-gray-800 outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20 transition-all bg-white"
+                                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-base sm:text-sm font-semibold text-gray-800 outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20 transition-all bg-white"
                                 >
                                     <option value="member">Member</option>
                                     <option value="manager">Manager</option>
                                     <option value="admin">Admin</option>
                                 </select>
+                            </div>
+
+                            <div>
+                                <div className="flex items-center justify-between mb-1">
+                                    <label htmlFor="members-list-edit-seat-rent" className="block text-xs font-bold text-gray-700 uppercase tracking-wider">
+                                        Custom Seat Rent (৳)
+                                    </label>
+                                    {editForm.customSeatRent.trim() !== "" && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setEditForm({ ...editForm, customSeatRent: "" })}
+                                            className="text-[11px] font-bold text-orange-600 hover:underline cursor-pointer"
+                                        >
+                                            Use Mess Default
+                                        </button>
+                                    )}
+                                </div>
+                                <p id="members-list-seat-rent-hint" className="text-[11px] text-gray-500 font-medium mb-1.5">
+                                    Leave blank to use the shared monthly Seat Rent.
+                                </p>
+                                <div className="relative">
+                                    <input
+                                        id="members-list-edit-seat-rent"
+                                        name="customSeatRent"
+                                        type="number"
+                                        inputMode="decimal"
+                                        min="0"
+                                        max="1000000"
+                                        step="any"
+                                        aria-describedby="members-list-seat-rent-hint"
+                                        value={editForm.customSeatRent}
+                                        onChange={(e) => setEditForm({ ...editForm, customSeatRent: e.target.value })}
+                                        className="w-full pl-3.5 pr-8 py-2.5 rounded-xl border border-gray-200 text-base sm:text-sm font-semibold text-gray-800 outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20 transition-all"
+                                        placeholder="Mess Default (e.g. 3500)"
+                                    />
+                                    <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-400 pointer-events-none">
+                                        ৳
+                                    </span>
+                                </div>
                             </div>
 
                             <div className="pt-2 flex items-center justify-end gap-2.5">

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { sanitizeInput, safeErrorResponse } from "@/lib/security";
+import { round2, syncUserCurrentMonthSeatRent } from "@/lib/calculations";
 
 export async function PATCH(
   req: Request,
@@ -30,7 +31,7 @@ export async function PATCH(
     const id = resolvedParams.id;
 
     const body = await req.json();
-    const { name, role, phone } = body;
+    const { name, role, phone, customSeatRent } = body;
 
     const dataToUpdate: any = {};
     if (name) dataToUpdate.name = sanitizeInput(name);
@@ -40,10 +41,31 @@ export async function PATCH(
     }
     if (phone !== undefined) dataToUpdate.phone = sanitizeInput(phone);
 
+    let normalizedSeatRent: number | null | undefined = undefined;
+    if (customSeatRent !== undefined) {
+      if (customSeatRent === null || customSeatRent === "") {
+        normalizedSeatRent = null;
+      } else {
+        const parsedSeatRent = Number(customSeatRent);
+        if (!Number.isFinite(parsedSeatRent) || parsedSeatRent < 0 || parsedSeatRent > 1000000) {
+          return NextResponse.json(
+            { success: false, error: "Invalid seat rent amount" },
+            { status: 400 }
+          );
+        }
+        normalizedSeatRent = round2(parsedSeatRent);
+      }
+      dataToUpdate.customSeatRent = normalizedSeatRent;
+    }
+
     const updatedUser = await prisma.user.update({
       where: { id },
       data: dataToUpdate,
     });
+
+    if (normalizedSeatRent !== undefined) {
+      await syncUserCurrentMonthSeatRent(prisma, id, normalizedSeatRent);
+    }
 
     return NextResponse.json(
       { success: true, message: "Member info updated successfully!", user: updatedUser },
@@ -93,6 +115,7 @@ export async function DELETE(
       prisma.deposit.deleteMany({ where: { userId: id } }),
       prisma.expense.deleteMany({ where: { userId: id } }),
       prisma.bazaarSchedule.deleteMany({ where: { userId: id } }),
+      prisma.memberSeatRent.deleteMany({ where: { userId: id } }),
       prisma.user.delete({ where: { id } }),
     ]);
 

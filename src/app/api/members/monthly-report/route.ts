@@ -4,7 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { 
   calculateMealRate, 
-  calculateFixedCostPerMember, 
+  calculateMemberOverheadBreakdown,
   formatMonthKey, 
   getMonthDateRange,
   ensureTodayMealLogs,
@@ -32,6 +32,7 @@ export async function GET(req: Request) {
         phone: true,
         role: true,
         messName: true,
+        customSeatRent: true,
         defaultBreakfast: true,
         defaultLunch: true,
         defaultDinner: true,
@@ -59,7 +60,7 @@ export async function GET(req: Request) {
     // Ensure approved guest meals are synchronized for active month
     await syncUserGuestMeals(prisma, user.id, dateFilter);
 
-    // Parallelize all 6 queries for maximum responsiveness
+    // Parallelize all 7 queries for maximum responsiveness
     const [
       userMealLogs,
       userDeposits,
@@ -67,6 +68,7 @@ export async function GET(req: Request) {
       messExpensesAgg,
       allMessMealLogs,
       monthlyExpenseConfig,
+      memberMonthSeatRent,
     ] = await Promise.all([
       // 1. Fetch User's Daily Meals for the month
       prisma.mealLog.findMany({
@@ -109,6 +111,11 @@ export async function GET(req: Request) {
       prisma.monthlyExpense.findFirst({
         where: { month: { in: allMonthKeys } },
       }),
+      // 7. Member-specific monthly seat rent override
+      prisma.memberSeatRent.findFirst({
+        where: { userId: user.id, month: { in: allMonthKeys } },
+        select: { amount: true },
+      }),
     ]);
 
     const { todayStart, todayEnd, dhaka: dhakaNow } = getDhakaTodayStartAndEnd();
@@ -144,7 +151,12 @@ export async function GET(req: Request) {
     );
 
     const liveMealRate = calculateMealRate(totalMessExpense, totalMessMeals);
-    const fixedCostPerMember = calculateFixedCostPerMember(monthlyExpenseConfig);
+    const overhead = calculateMemberOverheadBreakdown({
+      role: user.role,
+      monthlyExpenseConfig,
+      memberCustomSeatRent: user.customSeatRent ?? null,
+      memberMonthSeatRent: memberMonthSeatRent ? memberMonthSeatRent.amount : null,
+    });
 
     // 6. Member Totals
     const approvedDeposits = userDeposits.filter((d) => d.status === "Approved");
@@ -192,7 +204,7 @@ export async function GET(req: Request) {
     const totalMeals = round1(totalBreakfast + totalLunch + totalDinner + totalGuest);
 
     const mealCost = Math.round(totalMeals * liveMealRate * 100) / 100;
-    const totalFixedCost = fixedCostPerMember;
+    const totalFixedCost = overhead.totalFixedCost;
     const totalMonthCost = Math.round((mealCost + totalFixedCost) * 100) / 100;
     const currentBalance = Math.round((totalDeposit - totalMonthCost) * 100) / 100;
 
@@ -294,6 +306,8 @@ export async function GET(req: Request) {
         totalMeals,
         liveMealRate,
         mealCost,
+        seatRent: overhead.seatRent,
+        isCustomSeatRent: overhead.isCustomSeatRent,
         fixedCost: totalFixedCost,
         totalCost: totalMonthCost,
         currentBalance,

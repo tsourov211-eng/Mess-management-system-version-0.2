@@ -4,7 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { 
   calculateMealRate, 
-  calculateFixedCostPerMember, 
+  calculateMemberOverheadBreakdown,
   calculateMemberSummary, 
   getMonthDateRange,
   calculateFunds,
@@ -58,7 +58,7 @@ export async function GET(req: Request) {
     // Ensure approved guest meals are synchronized for active month
     await syncUserGuestMeals(prisma, user.id, dateFilter);
 
-    // Parallelize all 12 independent database queries for lightning-fast performance
+    // Parallelize all 13 independent database queries for lightning-fast performance
     const [
       depositAgg,
       userMealDepositAgg,
@@ -66,6 +66,7 @@ export async function GET(req: Request) {
       expenseAgg,
       allMeals,
       monthlyExpenseConfig,
+      memberMonthSeatRent,
       allDepositsAgg,
       allMealDepositsAgg,
       allFoodExpensesAgg,
@@ -114,6 +115,11 @@ export async function GET(req: Request) {
       // 6. Monthly Fixed Overhead Config
       prisma.monthlyExpense.findFirst({
         where: { month: { in: allMonthKeys } },
+      }),
+      // 6.5 Member-specific monthly seat rent override
+      prisma.memberSeatRent.findFirst({
+        where: { userId: user.id, month: { in: allMonthKeys } },
+        select: { amount: true },
       }),
       // 7. Mess-wide all-time approved deposits
       prisma.deposit.aggregate({
@@ -211,8 +217,13 @@ export async function GET(req: Request) {
     // Live Meal Rate (0.00 fallback on 0 meals)
     const liveMealRate = calculateMealRate(totalMessExpense, totalMessMeals);
 
-    // Fixed overhead
-    const fixedCostPerMember = calculateFixedCostPerMember(monthlyExpenseConfig);
+    // Fixed overhead (resolves custom per-member seat rent + shared mess utilities)
+    const overhead = calculateMemberOverheadBreakdown({
+      role: user.role,
+      monthlyExpenseConfig,
+      memberCustomSeatRent: user.customSeatRent ?? null,
+      memberMonthSeatRent: memberMonthSeatRent ? memberMonthSeatRent.amount : null,
+    });
 
     // Strict Segregated Funds
     const allTotalDeposits = allDepositsAgg._sum.amount || 0;
@@ -232,7 +243,7 @@ export async function GET(req: Request) {
       totalDeposit,
       totalMeals,
       mealRate: liveMealRate,
-      fixedCost: fixedCostPerMember,
+      fixedCost: overhead.totalFixedCost,
     });
 
     // Filter notices: Only global announcements OR personal notifications specifically for this user
@@ -288,6 +299,8 @@ export async function GET(req: Request) {
         userOverheadDeposit: round2(userOverheadDeposit),
         totalMeals: summary.totalMeals,
         mealCost: summary.mealCost,
+        seatRent: overhead.seatRent,
+        isCustomSeatRent: overhead.isCustomSeatRent,
         fixedCost: summary.fixedCost,
         totalCost: summary.totalCost,
         currentBalance: summary.balance,
@@ -303,13 +316,15 @@ export async function GET(req: Request) {
           monthName,
         },
       },
-      monthlyOverheadConfig: monthlyExpenseConfig ? {
-        seatRent: monthlyExpenseConfig.seatRent || 0,
-        electricityGas: monthlyExpenseConfig.electricityGas || 0,
-        internet: monthlyExpenseConfig.internet || 0,
-        maid: monthlyExpenseConfig.maid || 0,
-        additional: monthlyExpenseConfig.additional || 0,
-        mealCharge: monthlyExpenseConfig.mealCharge || 0,
+      monthlyOverheadConfig: (monthlyExpenseConfig || overhead.seatRent > 0 || overhead.isCustomSeatRent) ? {
+        seatRent: overhead.seatRent,
+        defaultSeatRent: monthlyExpenseConfig?.seatRent || 0,
+        isCustomSeatRent: overhead.isCustomSeatRent,
+        electricityGas: overhead.electricityGas,
+        internet: overhead.internet,
+        maid: overhead.maid,
+        additional: overhead.additional,
+        mealCharge: overhead.mealCharge,
       } : null,
       recentMeals,
       notices,

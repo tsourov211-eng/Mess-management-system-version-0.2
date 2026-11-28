@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { 
   calculateMealRate, 
   calculateFixedCostPerMember, 
+  calculateMemberOverheadBreakdown,
   calculateMemberSummary, 
   formatMonthKey, 
   getMonthDateRange,
@@ -64,13 +65,14 @@ export async function GET(req: Request) {
     // Ensure all approved guest meals are synchronized for all members for this month
     await syncUserGuestMeals(prisma, null, dateFilter);
 
-    // Parallelize all 5 database queries for maximum performance
+    // Parallelize all 6 database queries for maximum performance
     const [
       members,
       allMealLogs,
       allExpenses,
       allDeposits,
       monthlyExpenseConfig,
+      memberSeatRents,
     ] = await Promise.all([
       // 1. Fetch All Active Members
       prisma.user.findMany({
@@ -84,6 +86,7 @@ export async function GET(req: Request) {
           phone: true,
           role: true,
           messName: true,
+          customSeatRent: true,
         },
         orderBy: { name: "asc" },
       }),
@@ -112,9 +115,15 @@ export async function GET(req: Request) {
       prisma.monthlyExpense.findFirst({
         where: { month: { in: allMonthKeys } },
       }),
+      // 6. Per-member monthly seat rent overrides
+      prisma.memberSeatRent.findMany({
+        where: { month: { in: allMonthKeys } },
+        select: { userId: true, amount: true },
+      }),
     ]);
 
     const fixedCostPerMember = calculateFixedCostPerMember(monthlyExpenseConfig);
+    const seatRentOverrideMap = new Map(memberSeatRents.map((r) => [r.userId, r.amount]));
 
     // 6. Global Mess Calculations
     const { todayStart, todayEnd, dhaka: dhakaNow } = getDhakaTodayStartAndEnd();
@@ -194,6 +203,13 @@ export async function GET(req: Request) {
       memGuest = round1(memGuest);
       const memTotalMeals = round1(memBreakfast + memLunch + memDinner + memGuest);
 
+      const overhead = calculateMemberOverheadBreakdown({
+        role: member.role,
+        monthlyExpenseConfig,
+        memberCustomSeatRent: member.customSeatRent ?? null,
+        memberMonthSeatRent: seatRentOverrideMap.has(member.id) ? seatRentOverrideMap.get(member.id)! : null,
+      });
+
       const memSummary = calculateMemberSummary({
         userId: member.id,
         name: member.name || "Unnamed",
@@ -201,7 +217,7 @@ export async function GET(req: Request) {
         totalDeposit: memTotalDeposit,
         totalMeals: memTotalMeals,
         mealRate: liveMealRate,
-        fixedCost: fixedCostPerMember,
+        fixedCost: overhead.totalFixedCost,
         actualSharedCost: 0,
       });
 
@@ -288,6 +304,8 @@ export async function GET(req: Request) {
           totalMeals: memTotalMeals,
           liveMealRate,
           mealCost: memSummary.mealCost,
+          seatRent: overhead.seatRent,
+          isCustomSeatRent: overhead.isCustomSeatRent,
           fixedCost: memSummary.fixedCost,
           totalBazaar: memTotalBazaar,
           totalCost: memSummary.totalCost,
