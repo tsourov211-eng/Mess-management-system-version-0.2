@@ -59,6 +59,7 @@ import {
 import Link from "next/link";
 import useSWR from "swr";
 import ConfirmModal from "@/components/ConfirmModal";
+import { MessFundResetAction } from "@/components/MessFundResetAction";
 
 interface PendingMemberItem {
     id: string;
@@ -69,7 +70,7 @@ interface PendingMemberItem {
 export default function AdminDashboardPage() {
     const [users, setUsers] = useState<any[]>([]);
     const [pendingMembers, setPendingMembers] = useState<PendingMemberItem[]>([]);
-    const [stats, setStats] = useState({ totalFoodCost: 0, mealFund: 0, messFund: 0, totalFund: 0, totalMembers: 0, totalMessMeals: 0, liveMealRate: 0 });
+    const [stats, setStats] = useState({ totalFoodCost: 0, mealFund: 0, messFund: 0, totalFund: 0, totalMembers: 0, totalMessMeals: 0, liveMealRate: 0, fundResetAt: null as string | null });
     const [isLoading, setIsLoading] = useState(true);
 
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -679,6 +680,18 @@ export default function AdminDashboardPage() {
                     </div>
                 </div>
 
+            </div>
+
+            {/* ─── Desktop Fund Reset Control Bar ─── */}
+            <div className="hidden md:block">
+                <MessFundResetAction
+                    mealFund={stats.mealFund ?? 0}
+                    messFund={stats.messFund ?? 0}
+                    fundResetAt={stats.fundResetAt}
+                    variant="compact"
+                    onSuccess={(msg) => showToast(msg, "success")}
+                    onError={(msg) => showToast(msg, "error")}
+                />
             </div>
 
             {/* ─── Desktop Action & Management Grid (Monthly Expense & Pending Requests) ─── */}
@@ -1522,6 +1535,16 @@ export default function AdminDashboardPage() {
                     </div>
 
                 </div>
+
+                {/* Mobile Fund Reset Control Bar */}
+                <MessFundResetAction
+                    mealFund={stats.mealFund ?? 0}
+                    messFund={stats.messFund ?? 0}
+                    fundResetAt={stats.fundResetAt}
+                    variant="compact"
+                    onSuccess={(msg) => showToast(msg, "success")}
+                    onError={(msg) => showToast(msg, "error")}
+                />
 
                 {/* 3. "Set Monthly Expense" Action Banner */}
                 <div className="bg-white/95 backdrop-blur-sm rounded-[26px] border border-orange-100/60 shadow-sm p-3.5 sm:p-4 flex items-center justify-between relative overflow-hidden">

@@ -11,7 +11,7 @@ import {
   formatMonthKey,
   getMonthDateRange,
   getDhakaTodayStartAndEnd,
-  calculateFunds,
+  getGlobalMessFunds,
   syncUserCurrentMonthSeatRent,
   round1,
   round2
@@ -44,16 +44,14 @@ export async function GET(req: Request) {
     const { todayStart, todayEnd } = getDhakaTodayStartAndEnd();
     const todayDateFilter = { gte: todayStart, lt: todayEnd };
 
-    // Parallelize all 11 independent database queries for maximum performance
+    // Parallelize all 9 independent database queries for maximum performance
     const [
       expenseAggThisMonth,
-      expenseAggAllTime,
       monthMeals,
       monthlyExpenseConfig,
       memberSeatRents,
       depositAggThisMonth,
-      depositAggAllTime,
-      mealDepositAggAllTime,
+      funds,
       todayMeals,
       todayExpenses,
       users,
@@ -63,58 +61,38 @@ export async function GET(req: Request) {
         _sum: { amount: true },
         where: { status: "Approved", date: dateFilter },
       }),
-      // 2. Approved food expenses all-time
-      prisma.expense.aggregate({
-        _sum: { amount: true },
-        where: { status: "Approved" },
-      }),
-      // 3. All mess meals for the active month
+      // 2. All mess meals for the active month
       prisma.mealLog.findMany({
         where: { date: dateFilter },
         select: { breakfast: true, lunch: true, dinner: true, guest: true },
       }),
-      // 4. Monthly fixed overhead config
+      // 3. Monthly fixed overhead config
       prisma.monthlyExpense.findFirst({
         where: { month: { in: allMonthKeys } },
       }),
-      // 4.5 Per-member monthly seat rent overrides
+      // 3.5 Per-member monthly seat rent overrides
       prisma.memberSeatRent.findMany({
         where: { month: { in: allMonthKeys } },
         select: { userId: true, amount: true },
       }),
-      // 5. Total approved deposits this month
+      // 4. Total approved deposits this month
       prisma.deposit.aggregate({
         _sum: { amount: true },
         where: { status: "Approved", date: dateFilter },
       }),
-      // 6. Total approved deposits all-time
-      prisma.deposit.aggregate({
-        _sum: { amount: true },
-        where: { status: "Approved" },
-      }),
-      // 7. Approved meal fund deposits all-time
-      prisma.deposit.aggregate({
-        _sum: { amount: true },
-        where: {
-          status: "Approved",
-          OR: [
-            { category: "Meal Fund" },
-            { category: null },
-            { category: "" },
-          ],
-        },
-      }),
-      // 8. Today's meals
+      // 5. Global segregated funds (includes admin fund reset baseline offsets)
+      getGlobalMessFunds(prisma),
+      // 6. Today's meals
       prisma.mealLog.findMany({
         where: { date: todayDateFilter },
         select: { breakfast: true, lunch: true, dinner: true, guest: true },
       }),
-      // 9. Today's approved bazaar expenses
+      // 7. Today's approved bazaar expenses
       prisma.expense.findMany({
         where: { date: todayDateFilter, status: "Approved" },
         select: { amount: true },
       }),
-      // 10. All users with active month approved deposits and meal logs
+      // 8. All users with active month approved deposits and meal logs
       prisma.user.findMany({
         orderBy: { role: "asc" },
         include: {
@@ -132,10 +110,7 @@ export async function GET(req: Request) {
 
     // Financial aggregation
     const totalFoodCostThisMonth = expenseAggThisMonth._sum.amount || 0;
-    const totalFoodCostAllTime = expenseAggAllTime._sum.amount || 0;
     const totalDepositsThisMonth = depositAggThisMonth._sum.amount || 0;
-    const totalDepositsAllTime = depositAggAllTime._sum.amount || 0;
-    const totalMealDepositsAllTime = mealDepositAggAllTime._sum.amount || 0;
 
     // Total mess meals for the month
     const totalMessMealsThisMonth = monthMeals.reduce(
@@ -149,13 +124,6 @@ export async function GET(req: Request) {
     // Fixed overhead per member (mess default)
     const fixedCostPerMember = calculateFixedCostPerMember(monthlyExpenseConfig);
     const seatRentOverrideMap = new Map(memberSeatRents.map((r) => [r.userId, r.amount]));
-
-    // Segregated Funds calculation (eliminates null-category double-counting)
-    const funds = calculateFunds({
-      totalApprovedDeposits: totalDepositsAllTime,
-      totalMealDeposits: totalMealDepositsAllTime,
-      totalFoodExpenses: totalFoodCostAllTime,
-    });
 
     // Today's stats
     const totalMealsToday = todayMeals.reduce(
@@ -235,6 +203,7 @@ export async function GET(req: Request) {
           mealFund: funds.mealFund,
           messFund: funds.messFund,
           totalFund: funds.totalFund,
+          fundResetAt: funds.fundResetAt,
           totalMessMeals: round1(totalMessMealsThisMonth),
           liveMealRate,
           fixedCostPerMember,

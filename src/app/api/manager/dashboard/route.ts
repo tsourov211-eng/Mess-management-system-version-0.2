@@ -6,7 +6,7 @@ import {
   calculateMealRate, 
   getMonthDateRange, 
   getDhakaTodayStartAndEnd,
-  calculateFunds,
+  getGlobalMessFunds,
   round1,
   round2,
   ensureTodayBazaarNotice,
@@ -56,7 +56,7 @@ export async function GET(req: Request) {
     const { todayStart, todayEnd } = getDhakaTodayStartAndEnd();
     const todayDateFilter = { gte: todayStart, lt: todayEnd };
 
-    // Parallelize all 13 independent queries for maximum responsiveness
+    // Parallelize all 11 independent queries for maximum responsiveness
     const [
       dbNotices,
       pendingDeposits,
@@ -68,9 +68,7 @@ export async function GET(req: Request) {
       monthExpenses,
       monthMeals,
       todayDuty,
-      allDepositsAgg,
-      mealDepositAgg,
-      expenseAgg,
+      funds,
     ] = await Promise.all([
       // 1. Notices for manager / admin (only global notices OR personal notices for this admin/manager)
       prisma.notice.findMany({
@@ -134,28 +132,8 @@ export async function GET(req: Request) {
         where: { date: todayDateFilter },
         include: { user: { select: { name: true } } },
       }),
-      // 11. All approved deposits (all-time)
-      prisma.deposit.aggregate({
-        _sum: { amount: true },
-        where: { status: "Approved" },
-      }),
-      // 12. Approved meal fund deposits (all-time)
-      prisma.deposit.aggregate({
-        _sum: { amount: true },
-        where: {
-          status: "Approved",
-          OR: [
-            { category: "Meal Fund" },
-            { category: null },
-            { category: "" },
-          ],
-        },
-      }),
-      // 13. Approved expenses (all-time)
-      prisma.expense.aggregate({
-        _sum: { amount: true },
-        where: { status: "Approved" },
-      }),
+      // 11. Global segregated funds (includes admin fund reset baseline offsets)
+      getGlobalMessFunds(prisma),
     ]);
 
     const { dhaka: dhakaNow } = getDhakaTodayStartAndEnd();
@@ -179,15 +157,7 @@ export async function GET(req: Request) {
     // Market Duty
     const marketDuty = todayDuty?.user?.name || "Unassigned";
 
-    // Strict Segregated Funds
-    const totalApprovedDeposits = allDepositsAgg._sum.amount || 0;
-    const totalMealDeposits = mealDepositAgg._sum.amount || 0;
-    const totalExpensesAllTime = expenseAgg._sum.amount || 0;
-    const funds = calculateFunds({
-      totalApprovedDeposits,
-      totalMealDeposits,
-      totalFoodExpenses: totalExpensesAllTime,
-    });
+    // Global segregated funds are resolved via getGlobalMessFunds() above
 
     // Filter notices: Only global announcements OR personal notifications specifically for this user
     const filteredNotices = dbNotices.filter((n) => {
@@ -221,6 +191,7 @@ export async function GET(req: Request) {
           mealFund: funds.mealFund,
           messFund: funds.messFund,
           totalFund: funds.totalFund,
+          fundResetAt: funds.fundResetAt,
           period: {
             month: targetMonth,
             year: targetYear,

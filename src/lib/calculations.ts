@@ -346,30 +346,86 @@ export async function syncUserCurrentMonthSeatRent(
 
 /**
  * Computes strictly segregated and balanced mess funds:
- * - Meal Fund = Approved Meal Deposits - Approved Food Expenses
- * - Mess Fund = Approved Overhead Deposits (Total Approved Deposits - Meal Deposits)
+ * - Meal Fund = (Approved Meal Deposits - Approved Food Expenses) + mealFundOffset
+ * - Mess Fund = Math.max(0, Approved Overhead Deposits + messFundOffset)
  * - Total Fund = Meal Fund + Mess Fund (Cash in Hand)
  */
 export function calculateFunds(params: {
   totalApprovedDeposits: number;
   totalMealDeposits: number;
   totalFoodExpenses: number;
+  mealFundOffset?: number;
+  messFundOffset?: number;
 }) {
   const totalApproved = round2(params.totalApprovedDeposits);
   const totalMealDeps = round2(params.totalMealDeposits);
   const totalFoodExps = round2(params.totalFoodExpenses);
+  const mealOffset = round2(params.mealFundOffset || 0);
+  const messOffset = round2(params.messFundOffset || 0);
 
-  const mealFund = round2(totalMealDeps - totalFoodExps);
-  const messFund = round2(Math.max(0, totalApproved - totalMealDeps));
+  const rawMealFund = round2(totalMealDeps - totalFoodExps);
+  const rawMessFund = round2(Math.max(0, totalApproved - totalMealDeps));
+
+  const mealFund = round2(rawMealFund + mealOffset);
+  const messFund = round2(Math.max(0, rawMessFund + messOffset));
   const totalFund = round2(mealFund + messFund);
 
   return {
     mealFund,
     messFund,
     totalFund,
+    rawMealFund,
+    rawMessFund,
     totalMealDeposits: totalMealDeps,
     totalOverheadDeposits: messFund,
     totalFoodExpenses: totalFoodExps,
+  };
+}
+
+/**
+ * Queries global approved deposits, food expenses, and any admin fund reset offsets
+ * so all dashboards (Admin, Manager, Member) share one consistent fund calculation.
+ */
+export async function getGlobalMessFunds(prismaClient: any) {
+  const [setting, allDepositsAgg, mealDepositsAgg, foodExpensesAgg] = await Promise.all([
+    prismaClient.messSetting.findFirst({
+      where: { key: "global" },
+      select: { mealFundOffset: true, messFundOffset: true, fundResetAt: true },
+    }),
+    prismaClient.deposit.aggregate({
+      _sum: { amount: true },
+      where: { status: "Approved" },
+    }),
+    prismaClient.deposit.aggregate({
+      _sum: { amount: true },
+      where: {
+        status: "Approved",
+        OR: [
+          { category: "Meal Fund" },
+          { category: null },
+          { category: "" },
+        ],
+      },
+    }),
+    prismaClient.expense.aggregate({
+      _sum: { amount: true },
+      where: { status: "Approved" },
+    }),
+  ]);
+
+  const funds = calculateFunds({
+    totalApprovedDeposits: allDepositsAgg._sum.amount || 0,
+    totalMealDeposits: mealDepositsAgg._sum.amount || 0,
+    totalFoodExpenses: foodExpensesAgg._sum.amount || 0,
+    mealFundOffset: setting?.mealFundOffset || 0,
+    messFundOffset: setting?.messFundOffset || 0,
+  });
+
+  return {
+    ...funds,
+    mealFundOffset: round2(setting?.mealFundOffset || 0),
+    messFundOffset: round2(setting?.messFundOffset || 0),
+    fundResetAt: setting?.fundResetAt ? setting.fundResetAt.toISOString() : null,
   };
 }
 

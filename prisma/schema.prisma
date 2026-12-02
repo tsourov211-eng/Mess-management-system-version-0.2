@@ -206,3 +206,15 @@ model MemberSeatRent {
   @@index([month])
   @@index([userId])
 }
+
+// 10. Global mess settings (such as fund reset baseline offsets)
+model MessSetting {
+  id             String    @id @default(auto()) @map("_id") @db.ObjectId
+  key            String    @unique
+  mealFundOffset Float     @default(0)
+  messFundOffset Float     @default(0)
+  fundResetAt    DateTime?
+  updatedBy      String?   @db.ObjectId
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+}

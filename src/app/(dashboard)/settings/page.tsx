@@ -27,6 +27,7 @@ import {
     IconChevronDown
 } from "@tabler/icons-react";
 import { getUserDisplayRole, getRoleBadgeStyle } from "@/lib/user";
+import { MessFundResetAction } from "@/components/MessFundResetAction";
 
 type TabType = "mess" | "profile" | "security" | "notifications";
 
@@ -311,6 +312,10 @@ function SettingsContent() {
     // Unified display role and role resolution
     const effectiveRole = (profileData?.profile?.role || (session?.user as any)?.role || "member").toLowerCase();
     const isAdmin = effectiveRole === "admin";
+
+    const { data: adminDashboardStats } = useSWR<{ stats?: { mealFund?: number; messFund?: number; fundResetAt?: string | null } }>(
+        isAdmin ? "/api/admin/users" : null
+    );
 
     // Non-admin (members & managers) only have access to personal profile, security & notifications
     const [activeTab, setActiveTab] = useState<TabType>(() => {
@@ -813,6 +818,16 @@ function SettingsContent() {
                                     </div>
                                 </div>
                             </div>
+
+                            {/* Mess Fund Reset Card */}
+                            <MessFundResetAction
+                                mealFund={adminDashboardStats?.stats?.mealFund ?? 0}
+                                messFund={adminDashboardStats?.stats?.messFund ?? 0}
+                                fundResetAt={adminDashboardStats?.stats?.fundResetAt}
+                                variant="card"
+                                onSuccess={(msg) => showToast(msg, "success")}
+                                onError={(msg) => showToast(msg, "error")}
+                            />
                         </div>
                     )}
 

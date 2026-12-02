@@ -7,7 +7,7 @@ import {
   calculateMemberOverheadBreakdown,
   calculateMemberSummary, 
   getMonthDateRange,
-  calculateFunds,
+  getGlobalMessFunds,
   round1,
   round2,
   ensureTodayBazaarNotice,
@@ -67,9 +67,7 @@ export async function GET(req: Request) {
       allMeals,
       monthlyExpenseConfig,
       memberMonthSeatRent,
-      allDepositsAgg,
-      allMealDepositsAgg,
-      allFoodExpensesAgg,
+      funds,
       recentMeals,
       dbNotices,
       userGuestRequests,
@@ -121,29 +119,9 @@ export async function GET(req: Request) {
         where: { userId: user.id, month: { in: allMonthKeys } },
         select: { amount: true },
       }),
-      // 7. Mess-wide all-time approved deposits
-      prisma.deposit.aggregate({
-        _sum: { amount: true },
-        where: { status: "Approved" },
-      }),
-      // 8. Mess-wide all-time approved meal deposits
-      prisma.deposit.aggregate({
-        _sum: { amount: true },
-        where: {
-          status: "Approved",
-          OR: [
-            { category: "Meal Fund" },
-            { category: null },
-            { category: "" },
-          ],
-        },
-      }),
-      // 9. Mess-wide all-time approved food expenses
-      prisma.expense.aggregate({
-        _sum: { amount: true },
-        where: { status: "Approved" },
-      }),
-      // 10. User recent meals (last 7 days)
+      // 7. Global segregated funds (includes admin fund reset baseline offsets)
+      getGlobalMessFunds(prisma),
+      // 8. User recent meals (last 7 days)
       prisma.mealLog.findMany({
         where: { userId: user.id },
         orderBy: { date: "desc" },
@@ -225,15 +203,7 @@ export async function GET(req: Request) {
       memberMonthSeatRent: memberMonthSeatRent ? memberMonthSeatRent.amount : null,
     });
 
-    // Strict Segregated Funds
-    const allTotalDeposits = allDepositsAgg._sum.amount || 0;
-    const allMealDeposits = allMealDepositsAgg._sum.amount || 0;
-    const allFoodExpenses = allFoodExpensesAgg._sum.amount || 0;
-    const funds = calculateFunds({
-      totalApprovedDeposits: allTotalDeposits,
-      totalMealDeposits: allMealDeposits,
-      totalFoodExpenses: allFoodExpenses,
-    });
+    // Global segregated funds are resolved via getGlobalMessFunds() above
 
     // Member Financial Summary
     const summary = calculateMemberSummary({
@@ -310,6 +280,7 @@ export async function GET(req: Request) {
         mealFund: funds.mealFund,
         messFund: funds.messFund,
         totalFund: funds.totalFund,
+        fundResetAt: funds.fundResetAt,
         period: {
           month: targetMonth,
           year: targetYear,
