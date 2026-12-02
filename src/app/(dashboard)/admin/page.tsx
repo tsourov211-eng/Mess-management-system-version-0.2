@@ -60,9 +60,15 @@ import Link from "next/link";
 import useSWR from "swr";
 import ConfirmModal from "@/components/ConfirmModal";
 
+interface PendingMemberItem {
+    id: string;
+    name?: string | null;
+    email?: string | null;
+}
+
 export default function AdminDashboardPage() {
     const [users, setUsers] = useState<any[]>([]);
-    const [pendingMembers, setPendingMembers] = useState<any[]>([]);
+    const [pendingMembers, setPendingMembers] = useState<PendingMemberItem[]>([]);
     const [stats, setStats] = useState({ totalFoodCost: 0, mealFund: 0, messFund: 0, totalFund: 0, totalMembers: 0, totalMessMeals: 0, liveMealRate: 0 });
     const [isLoading, setIsLoading] = useState(true);
 
@@ -489,7 +495,7 @@ export default function AdminDashboardPage() {
         });
     };
 
-    const handleMemberApproval = (user: { id: string; name?: string; email?: string }, action: 'approve' | 'reject') => {
+    const handleMemberApproval = (user: PendingMemberItem, action: 'approve' | 'reject') => {
         const memberName = user.name || "Member";
         const email = user.email || "";
 
@@ -766,7 +772,7 @@ export default function AdminDashboardPage() {
                         ) : pendingMembers.length === 0 ? (
                             <p className="text-center text-gray-500 font-bold py-2 text-xs">No pending requests at this time.</p>
                         ) : (
-                            pendingMembers.map((user: any, idx: number) => (
+                            pendingMembers.map((user, idx: number) => (
                                 <div key={user.id} className="flex items-center justify-between bg-white/90 backdrop-blur-sm border border-blue-100 rounded-xl p-2.5 shadow-2xs">
                                     <div className="flex items-center gap-2.5 min-w-0">
                                         <span className="text-xs font-bold text-gray-400 w-4 text-center">{idx + 1}</span>
@@ -1615,7 +1621,7 @@ export default function AdminDashboardPage() {
                             ) : pendingMembers.length === 0 ? (
                                 <p className="text-center text-gray-400 font-bold py-3 text-xs">No pending requests at this time.</p>
                             ) : (
-                                pendingMembers.map((user: any, idx: number) => (
+                                pendingMembers.map((user, idx: number) => (
                                     <div key={user.id} className="flex items-center justify-between bg-white/90 backdrop-blur-sm border border-blue-100 rounded-2xl p-2.5 shadow-2xs">
                                         <div className="flex items-center gap-2.5 min-w-0">
                                             <span className="text-xs font-bold text-gray-400 w-3 text-center">{idx + 1}</span>
@@ -1629,16 +1635,18 @@ export default function AdminDashboardPage() {
                                         </div>
                                         <div className="flex items-center gap-1.5 shrink-0 ml-2">
                                             <button 
-                                                onClick={() => handleMemberApproval(user.id, "approve")}
-                                                className="bg-emerald-500 hover:bg-emerald-600 text-white px-2.5 py-1 rounded-lg text-[11px] font-bold shadow-sm transition-colors flex items-center gap-1"
+                                                type="button"
+                                                onClick={() => handleMemberApproval(user, "approve")}
+                                                className="bg-emerald-500 hover:bg-emerald-600 text-white px-3 py-1.5 min-h-[36px] rounded-lg text-[11px] font-bold shadow-sm transition-colors flex items-center gap-1 cursor-pointer"
                                             >
-                                                <Check size={12} strokeWidth={3} /> Approve
+                                                <Check size={12} strokeWidth={3} aria-hidden="true" /> Approve
                                             </button>
                                             <button 
-                                                onClick={() => handleMemberApproval(user.id, "reject")}
-                                                className="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors flex items-center gap-1"
+                                                type="button"
+                                                onClick={() => handleMemberApproval(user, "reject")}
+                                                className="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 px-3 py-1.5 min-h-[36px] rounded-lg text-[11px] font-bold transition-colors flex items-center gap-1 cursor-pointer"
                                             >
-                                                <X size={12} strokeWidth={3} /> Reject
+                                                <X size={12} strokeWidth={3} aria-hidden="true" /> Reject
                                             </button>
                                         </div>
                                     </div>
